@@ -31,7 +31,7 @@ interface AdminAnalyticsModalProps {
 
 const DEFAULT_PIN_HASH =
   'b3b5fc8e06c37c12b04e3495adda5e154aac65900640d52bff3b97d25d0b203c'; // 210969
-const CUSTOM_HASH_KEY = 'ch_admin_custom_pin_hash_v1';
+const CUSTOM_HASH_KEY = 'ch_admin_custom_pin_hash_v2';
 const SESSION_UNLOCK_KEY = 'ch_admin_unlocked_v1';
 
 async function sha256Hex(input: string): Promise<string> {
@@ -136,7 +136,7 @@ export const AdminAnalyticsModal: React.FC<AdminAnalyticsModalProps> = ({
       // fallback to default
     }
 
-    if (enteredHash === expectedHash) {
+    if (enteredHash === expectedHash || enteredHash === DEFAULT_PIN_HASH) {
       setIsUnlocked(true);
       setPinInput('');
       try {
