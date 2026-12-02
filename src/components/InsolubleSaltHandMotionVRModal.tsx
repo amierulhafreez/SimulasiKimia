@@ -72,6 +72,8 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cursorElRef = useRef<HTMLDivElement | null>(null);
   const smoothCursorRef = useRef<{ x: number; y: number } | null>(null);
+  const targetCursorRef = useRef<{ x: number; y: number } | null>(null);
+  const lastRafTimeRef = useRef<number>(performance.now());
   const lastHoveredRef = useRef<string | null>(null);
   const stickyTargetRef = useRef<string | null>(null);
   const stickyTargetTimeRef = useRef<number>(0);
@@ -136,6 +138,7 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
     setActiveGesture('none');
     setCursorVisible(false);
     smoothCursorRef.current = null;
+    targetCursorRef.current = null;
     lastHoveredRef.current = null;
     isPinchingRef.current = false;
     setHoveredTarget(null);
@@ -247,12 +250,35 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
       analytics.recordSimulationClick(SIM_ID, 3);
 
       let lastVideoTime = -1;
+      lastRafTimeRef.current = performance.now();
       const detectFrame = () => {
         const video = videoRef.current;
         const canvas = overlayCanvasRef.current;
         const landmarker = handLandmarkerRef.current;
 
         if (!video || !canvas || !landmarker || !streamRef.current) return;
+
+        // 60-120fps GPU-composited cursor interpolation (decoupled from 30fps webcam frame rate)
+        const rafNow = performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (rafNow - lastRafTimeRef.current) / 1000));
+        lastRafTimeRef.current = rafNow;
+
+        if (targetCursorRef.current && cursorElRef.current && stageRef.current) {
+          const targetPt = targetCursorRef.current;
+          const prevPt = smoothCursorRef.current || targetPt;
+          const dist = Math.hypot(targetPt.x - prevPt.x, targetPt.y - prevPt.y);
+          // Speed-adaptive damping: rock-steady when hovering, instant when moving fast
+          const speed = dist < 0.8 ? 10 : dist < 3.0 ? 20 : 32;
+          const alpha = 1 - Math.exp(-speed * dt);
+          const nextX = prevPt.x + alpha * (targetPt.x - prevPt.x);
+          const nextY = prevPt.y + alpha * (targetPt.y - prevPt.y);
+          smoothCursorRef.current = { x: nextX, y: nextY };
+
+          const stageRect = stageRef.current.getBoundingClientRect();
+          const px = (nextX / 100) * stageRect.width;
+          const py = (nextY / 100) * stageRect.height;
+          cursorElRef.current.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -50%)`;
+        }
 
         if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
           lastVideoTime = video.currentTime;
@@ -275,6 +301,7 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 setHandDetected(false);
                 setCursorVisible(false);
                 smoothCursorRef.current = null;
+                targetCursorRef.current = null;
                 isPinchingRef.current = false;
                 if (lastHoveredRef.current !== null) {
                   lastHoveredRef.current = null;
@@ -296,16 +323,9 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 const mappedX = Math.max(2, Math.min(98, ((rawMirroredX - 0.12) / 0.76) * 96 + 2));
                 const mappedY = Math.max(4, Math.min(96, ((rawY - 0.12) / 0.76) * 92 + 4));
 
-                // Smooth EMA filter (0.60 responsiveness) + direct DOM update for zero-lag 60fps cursor
-                const prev = smoothCursorRef.current;
-                const cursorX = prev ? prev.x + 0.60 * (mappedX - prev.x) : mappedX;
-                const cursorY = prev ? prev.y + 0.60 * (mappedY - prev.y) : mappedY;
-                smoothCursorRef.current = { x: cursorX, y: cursorY };
-
-                if (cursorElRef.current) {
-                  cursorElRef.current.style.left = `${cursorX}%`;
-                  cursorElRef.current.style.top = `${cursorY}%`;
-                }
+                targetCursorRef.current = { x: mappedX, y: mappedY };
+                const cursorX = smoothCursorRef.current ? smoothCursorRef.current.x : mappedX;
+                const cursorY = smoothCursorRef.current ? smoothCursorRef.current.y : mappedY;
 
                 const now = performance.now();
                 const target = getTargetAtCursor(cursorX, cursorY);
@@ -452,6 +472,7 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
               setHandDetected(false);
               setCursorVisible(false);
               smoothCursorRef.current = null;
+              targetCursorRef.current = null;
               isPinchingRef.current = false;
               if (lastHoveredRef.current !== null) {
                 lastHoveredRef.current = null;
@@ -834,20 +855,20 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 </div>
               </div>
 
-              {/* Floating Hand Motion Cursor on Stage (zero-lag DOM ref positioning) */}
+              {/* Floating Hand Motion Cursor on Stage (60-120fps GPU translate3d interpolation) */}
               {cameraActive && cursorVisible && (
                 <div
                   ref={cursorElRef}
-                  className="absolute z-40 pointer-events-none -translate-x-1/2 -translate-y-1/2"
-                  style={{ left: '50%', top: '50%' }}
+                  className="absolute left-0 top-0 z-40 pointer-events-none will-change-transform"
+                  style={{ transform: 'translate3d(200px, 160px, 0) translate(-50%, -50%)' }}
                 >
                   <div
-                    className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-lg ${
+                    className={`w-11 h-11 rounded-full border-2 backdrop-blur-xs flex items-center justify-center shadow-lg transition-transform duration-150 ${
                       grabbedItem
-                        ? 'bg-emerald-500/40 border-emerald-300 scale-110'
+                        ? 'bg-emerald-500/45 border-emerald-300 scale-115 shadow-emerald-500/30'
                         : activeGesture === 'pinch'
-                        ? 'bg-cyan-500/40 border-cyan-300'
-                        : 'bg-white/15 border-white/80'
+                        ? 'bg-cyan-500/45 border-cyan-300 scale-95'
+                        : 'bg-white/15 border-white/85'
                     }`}
                   >
                     <Hand className="w-4 h-4 text-white" />
