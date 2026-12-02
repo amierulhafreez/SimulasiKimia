@@ -73,6 +73,8 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
   const cursorElRef = useRef<HTMLDivElement | null>(null);
   const smoothCursorRef = useRef<{ x: number; y: number } | null>(null);
   const lastHoveredRef = useRef<string | null>(null);
+  const stickyTargetRef = useRef<string | null>(null);
+  const stickyTargetTimeRef = useRef<number>(0);
   const lastPinchRatioRef = useRef<number>(0);
   const isPinchingRef = useRef<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -182,17 +184,25 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
     grabbedRef.current = null;
   };
 
-  // Hit-test stage elements under the mirrored hand cursor (0..100%)
+  // Hit-test stage elements under the mirrored hand cursor (0..100%) with generous 22px proximity fallback
   const getTargetAtCursor = (cursorX: number, cursorY: number) => {
     const stageEl = stageRef.current;
     if (!stageEl) return null;
     const rect = stageEl.getBoundingClientRect();
-    const clientX = rect.left + (cursorX / 100) * rect.width;
-    const clientY = rect.top + (cursorY / 100) * rect.height;
-    const els = document.elementsFromPoint(clientX, clientY);
-    for (const el of els) {
-      const target = (el as HTMLElement).dataset?.handTarget;
-      if (target) return target;
+    const cx = rect.left + (cursorX / 100) * rect.width;
+    const cy = rect.top + (cursorY / 100) * rect.height;
+
+    const offsets: [number, number][] = [
+      [0, 0],
+      [-18, 0], [18, 0], [0, -18], [0, 18],
+      [-16, -16], [16, -16], [-16, 16], [16, 16],
+    ];
+    for (const [ox, oy] of offsets) {
+      const els = document.elementsFromPoint(cx + ox, cy + oy);
+      for (const el of els) {
+        const target = (el as HTMLElement).dataset?.handTarget;
+        if (target) return target;
+      }
     }
     return null;
   };
@@ -280,16 +290,16 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 let detectedPoint = false;
                 let detectedSwirl = false;
 
-                // Active-zone gain mapping (0.14..0.86 of camera frame -> 2%..98% of stage)
-                const rawMirroredX = 1 - (thumb.x + indexTip.x) * 0.5;
-                const rawY = (thumb.y + indexTip.y) * 0.5;
-                const mappedX = Math.max(2, Math.min(98, ((rawMirroredX - 0.14) / 0.72) * 96 + 2));
-                const mappedY = Math.max(4, Math.min(96, ((rawY - 0.14) / 0.72) * 92 + 4));
+                // Track index fingertip (landmarks[8]) with active-zone gain (0.12..0.88 -> 2%..98%)
+                const rawMirroredX = 1 - indexTip.x;
+                const rawY = indexTip.y;
+                const mappedX = Math.max(2, Math.min(98, ((rawMirroredX - 0.12) / 0.76) * 96 + 2));
+                const mappedY = Math.max(4, Math.min(96, ((rawY - 0.12) / 0.76) * 92 + 4));
 
-                // Smooth EMA filter (0.55 responsiveness) + direct DOM update for zero-lag 60fps cursor
+                // Smooth EMA filter (0.60 responsiveness) + direct DOM update for zero-lag 60fps cursor
                 const prev = smoothCursorRef.current;
-                const cursorX = prev ? prev.x + 0.55 * (mappedX - prev.x) : mappedX;
-                const cursorY = prev ? prev.y + 0.55 * (mappedY - prev.y) : mappedY;
+                const cursorX = prev ? prev.x + 0.60 * (mappedX - prev.x) : mappedX;
+                const cursorY = prev ? prev.y + 0.60 * (mappedY - prev.y) : mappedY;
                 smoothCursorRef.current = { x: cursorX, y: cursorY };
 
                 if (cursorElRef.current) {
@@ -297,7 +307,12 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                   cursorElRef.current.style.top = `${cursorY}%`;
                 }
 
+                const now = performance.now();
                 const target = getTargetAtCursor(cursorX, cursorY);
+                if (target) {
+                  stickyTargetRef.current = target;
+                  stickyTargetTimeRef.current = now;
+                }
                 if (target !== lastHoveredRef.current) {
                   lastHoveredRef.current = target;
                   setHoveredTarget(target);
@@ -323,25 +338,26 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                   ctx.fill();
                 }
 
-                const pinchDist = Math.hypot(thumb.x - indexTip.x, thumb.y - indexTip.y);
-                const normPinch = pinchDist / palmSize;
-                const nextRatio = Math.max(0, Math.min(100, Math.round((1 - normPinch / 0.8) * 100)));
-                if (Math.abs(nextRatio - lastPinchRatioRef.current) >= 5) {
+                // Aspect-ratio corrected pinch distance vs palm size
+                const aspect = canvas.width / (canvas.height || 1);
+                const pxPalm = Math.hypot((midMcp.x - wrist.x) * aspect, midMcp.y - wrist.y) || 0.2;
+                const pxPinch = Math.hypot((thumb.x - indexTip.x) * aspect, thumb.y - indexTip.y);
+                const normPinch = pxPinch / pxPalm;
+                const nextRatio = Math.max(0, Math.min(100, Math.round((1 - normPinch / 0.95) * 100)));
+                if (Math.abs(nextRatio - lastPinchRatioRef.current) >= 4) {
                   lastPinchRatioRef.current = nextRatio;
                   setPinchRatio(nextRatio);
                 }
 
-                // Pinch hysteresis: <0.42 to engage (2 frames), <0.50 to keep holding
-                const pinchThreshold = isPinchingRef.current ? 0.50 : 0.42;
+                // Instant 1-frame pinch engage (<0.48) with generous hold hysteresis (<0.56)
+                const pinchThreshold = isPinchingRef.current ? 0.56 : 0.48;
                 if (normPinch < pinchThreshold) {
                   pinchFramesRef.current += 1;
-                  if (pinchFramesRef.current >= 2 || isPinchingRef.current) {
-                    detectedPinch = true;
-                    isPinchingRef.current = true;
-                  }
+                  detectedPinch = true;
+                  isPinchingRef.current = true;
                   const mx = ((1 - thumb.x) + (1 - indexTip.x)) * 0.5 * canvas.width;
                   const my = (thumb.y + indexTip.y) * 0.5 * canvas.height;
-                  ctx.strokeStyle = detectedPinch ? '#22c55e' : '#facc15';
+                  ctx.strokeStyle = '#22c55e';
                   ctx.lineWidth = 3;
                   ctx.beginPath();
                   ctx.arc(mx, my, 14, 0, Math.PI * 2);
@@ -366,28 +382,29 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 }
                 lastWristXRef.current = wrist.x;
 
-                const now = performance.now();
+                const grabTarget =
+                  target || (now - stickyTargetTimeRef.current < 350 ? stickyTargetRef.current : null);
 
                 if (detectedPinch) {
                   setActiveGesture('pinch');
-                  if (!grabbedRef.current && target) {
-                    if (target.startsWith('cation:')) {
-                      const cId = target.replace('cation:', '');
+                  if (!grabbedRef.current && grabTarget) {
+                    if (grabTarget.startsWith('cation:')) {
+                      const cId = grabTarget.replace('cation:', '');
                       const cObj = SALT_CATIONS.find((c) => c.id === cId);
                       if (cObj) {
                         const item: GrabbedItem = { type: 'cation', id: cId, label: cObj.symbolUnicode };
                         grabbedRef.current = item;
                         setGrabbedItem(item);
                       }
-                    } else if (target.startsWith('anion:')) {
-                      const aId = target.replace('anion:', '');
+                    } else if (grabTarget.startsWith('anion:')) {
+                      const aId = grabTarget.replace('anion:', '');
                       const aObj = SALT_ANIONS.find((a) => a.id === aId);
                       if (aObj) {
                         const item: GrabbedItem = { type: 'anion', id: aId, label: aObj.symbolUnicode };
                         grabbedRef.current = item;
                         setGrabbedItem(item);
                       }
-                    } else if (target === 'watchglass' && saltRef.current && !hasDroppedRef.current) {
+                    } else if (grabTarget === 'watchglass' && saltRef.current && !hasDroppedRef.current) {
                       const item: GrabbedItem = {
                         type: 'salt',
                         formula: saltRef.current.formula,
@@ -401,15 +418,15 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                   if (grabbedRef.current) {
                     const currentGrab = grabbedRef.current;
                     if (currentGrab.type === 'cation') {
-                      if (target === 'watchglass' || target === `cation:${currentGrab.id}` || cursorX >= 33) {
+                      if (target === 'watchglass' || target === `cation:${currentGrab.id}` || cursorX >= 30) {
                         handleSelectCation(currentGrab.id);
                       }
                     } else if (currentGrab.type === 'anion') {
-                      if (target === 'watchglass' || target === `anion:${currentGrab.id}` || cursorX >= 33) {
+                      if (target === 'watchglass' || target === `anion:${currentGrab.id}` || cursorX >= 30) {
                         handleSelectAnion(currentGrab.id);
                       }
                     } else if (currentGrab.type === 'salt') {
-                      if (target === 'beaker' || cursorX >= 62) {
+                      if (target === 'beaker' || cursorX >= 58) {
                         dropSaltIntoBeaker();
                       }
                     }
