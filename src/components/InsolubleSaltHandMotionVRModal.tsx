@@ -57,7 +57,7 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
   const [vrStereoMode, setVrStereoMode] = useState<boolean>(false);
 
   // Hand-cursor, hover target & grabbed item
-  const [handCursor, setHandCursor] = useState<{ x: number; y: number } | null>(null);
+  const [cursorVisible, setCursorVisible] = useState<boolean>(false);
   const [hoveredTarget, setHoveredTarget] = useState<string | null>(null);
   const [grabbedItem, setGrabbedItem] = useState<GrabbedItem>(null);
 
@@ -70,6 +70,11 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
   const [pinchRatio, setPinchRatio] = useState<number>(0);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const cursorElRef = useRef<HTMLDivElement | null>(null);
+  const smoothCursorRef = useRef<{ x: number; y: number } | null>(null);
+  const lastHoveredRef = useRef<string | null>(null);
+  const lastPinchRatioRef = useRef<number>(0);
+  const isPinchingRef = useRef<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -127,7 +132,10 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
     setCameraLoading(false);
     setHandDetected(false);
     setActiveGesture('none');
-    setHandCursor(null);
+    setCursorVisible(false);
+    smoothCursorRef.current = null;
+    lastHoveredRef.current = null;
+    isPinchingRef.current = false;
     setHoveredTarget(null);
     setGrabbedItem(null);
     grabbedRef.current = null;
@@ -255,24 +263,45 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
 
               if (palmSize < 0.08) {
                 setHandDetected(false);
-                setHandCursor(null);
-                setHoveredTarget(null);
+                setCursorVisible(false);
+                smoothCursorRef.current = null;
+                isPinchingRef.current = false;
+                if (lastHoveredRef.current !== null) {
+                  lastHoveredRef.current = null;
+                  setHoveredTarget(null);
+                }
                 setActiveGesture('none');
                 setIsStirring(false);
                 pinchFramesRef.current = 0;
               } else {
                 setHandDetected(true);
+                setCursorVisible(true);
                 let detectedPinch = false;
                 let detectedPoint = false;
                 let detectedSwirl = false;
 
-                // Mirrored cursor position (0..100%)
-                const cursorX = Math.max(3, Math.min(97, (1 - (thumb.x + indexTip.x) * 0.5) * 100));
-                const cursorY = Math.max(5, Math.min(95, ((thumb.y + indexTip.y) * 0.5) * 100));
-                setHandCursor({ x: cursorX, y: cursorY });
+                // Active-zone gain mapping (0.14..0.86 of camera frame -> 2%..98% of stage)
+                const rawMirroredX = 1 - (thumb.x + indexTip.x) * 0.5;
+                const rawY = (thumb.y + indexTip.y) * 0.5;
+                const mappedX = Math.max(2, Math.min(98, ((rawMirroredX - 0.14) / 0.72) * 96 + 2));
+                const mappedY = Math.max(4, Math.min(96, ((rawY - 0.14) / 0.72) * 92 + 4));
+
+                // Smooth EMA filter (0.55 responsiveness) + direct DOM update for zero-lag 60fps cursor
+                const prev = smoothCursorRef.current;
+                const cursorX = prev ? prev.x + 0.55 * (mappedX - prev.x) : mappedX;
+                const cursorY = prev ? prev.y + 0.55 * (mappedY - prev.y) : mappedY;
+                smoothCursorRef.current = { x: cursorX, y: cursorY };
+
+                if (cursorElRef.current) {
+                  cursorElRef.current.style.left = `${cursorX}%`;
+                  cursorElRef.current.style.top = `${cursorY}%`;
+                }
 
                 const target = getTargetAtCursor(cursorX, cursorY);
-                setHoveredTarget(target);
+                if (target !== lastHoveredRef.current) {
+                  lastHoveredRef.current = target;
+                  setHoveredTarget(target);
+                }
 
                 ctx.strokeStyle = '#38bdf8';
                 ctx.lineWidth = 2.5;
@@ -296,12 +325,19 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
 
                 const pinchDist = Math.hypot(thumb.x - indexTip.x, thumb.y - indexTip.y);
                 const normPinch = pinchDist / palmSize;
-                setPinchRatio(Math.max(0, Math.min(100, Math.round((1 - normPinch / 0.8) * 100))));
+                const nextRatio = Math.max(0, Math.min(100, Math.round((1 - normPinch / 0.8) * 100)));
+                if (Math.abs(nextRatio - lastPinchRatioRef.current) >= 5) {
+                  lastPinchRatioRef.current = nextRatio;
+                  setPinchRatio(nextRatio);
+                }
 
-                if (normPinch < 0.36) {
+                // Pinch hysteresis: <0.42 to engage (2 frames), <0.50 to keep holding
+                const pinchThreshold = isPinchingRef.current ? 0.50 : 0.42;
+                if (normPinch < pinchThreshold) {
                   pinchFramesRef.current += 1;
-                  if (pinchFramesRef.current >= 3) {
+                  if (pinchFramesRef.current >= 2 || isPinchingRef.current) {
                     detectedPinch = true;
+                    isPinchingRef.current = true;
                   }
                   const mx = ((1 - thumb.x) + (1 - indexTip.x)) * 0.5 * canvas.width;
                   const my = (thumb.y + indexTip.y) * 0.5 * canvas.height;
@@ -312,6 +348,7 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                   ctx.stroke();
                 } else {
                   pinchFramesRef.current = 0;
+                  isPinchingRef.current = false;
                   const indexExtended = landmarks[8].y < landmarks[6].y - 0.04;
                   const middleCurled = landmarks[12].y > landmarks[10].y;
                   const ringCurled = landmarks[16].y > landmarks[14].y;
@@ -333,7 +370,6 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
 
                 if (detectedPinch) {
                   setActiveGesture('pinch');
-                  // Start grabbing if nothing is grabbed yet
                   if (!grabbedRef.current && target) {
                     if (target.startsWith('cation:')) {
                       const cId = target.replace('cation:', '');
@@ -362,20 +398,18 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                     }
                   }
                 } else {
-                  // Released pinch! Drop whatever was grabbed onto the target
                   if (grabbedRef.current) {
                     const currentGrab = grabbedRef.current;
                     if (currentGrab.type === 'cation') {
-                      // Drop onto watchglass OR tap-select directly on the chip
-                      if (target === 'watchglass' || target === `cation:${currentGrab.id}`) {
+                      if (target === 'watchglass' || target === `cation:${currentGrab.id}` || cursorX >= 33) {
                         handleSelectCation(currentGrab.id);
                       }
                     } else if (currentGrab.type === 'anion') {
-                      if (target === 'watchglass' || target === `anion:${currentGrab.id}`) {
+                      if (target === 'watchglass' || target === `anion:${currentGrab.id}` || cursorX >= 33) {
                         handleSelectAnion(currentGrab.id);
                       }
                     } else if (currentGrab.type === 'salt') {
-                      if (target === 'beaker') {
+                      if (target === 'beaker' || cursorX >= 62) {
                         dropSaltIntoBeaker();
                       }
                     }
@@ -399,8 +433,13 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
               }
             } else {
               setHandDetected(false);
-              setHandCursor(null);
-              setHoveredTarget(null);
+              setCursorVisible(false);
+              smoothCursorRef.current = null;
+              isPinchingRef.current = false;
+              if (lastHoveredRef.current !== null) {
+                lastHoveredRef.current = null;
+                setHoveredTarget(null);
+              }
               setActiveGesture('none');
               setIsStirring(false);
               pinchFramesRef.current = 0;
@@ -778,11 +817,12 @@ export const InsolubleSaltHandMotionVRModal: React.FC<Props> = ({ isOpen, onClos
                 </div>
               </div>
 
-              {/* Floating Hand Motion Cursor on Stage */}
-              {cameraActive && handCursor && (
+              {/* Floating Hand Motion Cursor on Stage (zero-lag DOM ref positioning) */}
+              {cameraActive && cursorVisible && (
                 <div
-                  className="absolute z-40 pointer-events-none -translate-x-1/2 -translate-y-1/2 transition-all duration-75"
-                  style={{ left: `${handCursor.x}%`, top: `${handCursor.y}%` }}
+                  ref={cursorElRef}
+                  className="absolute z-40 pointer-events-none -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: '50%', top: '50%' }}
                 >
                   <div
                     className={`w-10 h-10 rounded-full border-2 flex items-center justify-center shadow-lg ${
