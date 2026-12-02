@@ -15,7 +15,9 @@ import {
   BookOpen,
   ClipboardList,
   Hand,
+  Glasses,
 } from 'lucide-react';
+import { InsolubleSaltHandMotionVRModal } from '../components/InsolubleSaltHandMotionVRModal';
 import {
   SALT_CATIONS,
   SALT_ANIONS,
@@ -72,6 +74,7 @@ export const SaltSolubilityLab: React.FC = () => {
   const [bottomTab, setBottomTab] = useState<BottomTab>('rules');
   const [testedLogs, setTestedLogs] = useState<TestedLogEntry[]>([]);
   const [completionRecorded, setCompletionRecorded] = useState<boolean>(false);
+  const [showVRHandMotion, setShowVRHandMotion] = useState<boolean>(false);
 
   const salt: SaltSynthesisResult | null = useMemo(
     () => synthesizeSalt(selectedCationId, selectedAnionId),
@@ -242,6 +245,14 @@ export const SaltSolubilityLab: React.FC = () => {
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Kosongkan Bikar
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowVRHandMotion(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer"
+          >
+            <Glasses className="w-3.5 h-3.5" />
+            <span>Explore VR / Hand Motion: Garam Tak Terlarutkan</span>
           </button>
         </div>
       </div>
@@ -782,6 +793,11 @@ export const SaltSolubilityLab: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <InsolubleSaltHandMotionVRModal
+        isOpen={showVRHandMotion}
+        onClose={() => setShowVRHandMotion(false)}
+      />
     </div>
   );
 };
