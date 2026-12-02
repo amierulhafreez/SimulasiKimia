@@ -30,7 +30,7 @@ interface AdminAnalyticsModalProps {
 }
 
 const DEFAULT_PIN_HASH =
-  '588505a0785bab576624a7783e03236d3858987ca0a59b5ce340c6c5e808e5bf'; // 202600
+  'b3b5fc8e06c37c12b04e3495adda5e154aac65900640d52bff3b97d25d0b203c'; // 210969
 const CUSTOM_HASH_KEY = 'ch_admin_custom_pin_hash_v1';
 const SESSION_UNLOCK_KEY = 'ch_admin_unlocked_v1';
 
