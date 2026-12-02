@@ -252,7 +252,7 @@ export const SaltSolubilityLab: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer"
           >
             <Glasses className="w-3.5 h-3.5" />
-            <span>Explore VR / Hand Motion: Garam Tak Terlarutkan</span>
+            <span>Explore VR / Hand Motion</span>
           </button>
         </div>
       </div>
