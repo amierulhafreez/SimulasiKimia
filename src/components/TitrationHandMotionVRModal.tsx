@@ -67,6 +67,7 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
   const lastWristXRef = useRef<number | null>(null);
   const swirlCooldownRef = useRef<number>(0);
   const pointCooldownRef = useRef<number>(0);
+  const pinchFramesRef = useRef<number>(0);
 
   // Stop camera and RAF cleanly
   const stopCamera = useCallback(() => {
@@ -177,7 +178,10 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
             delegate: 'GPU',
           },
           runningMode: 'VIDEO',
-          numHands: 2,
+          numHands: 1,
+          minHandDetectionConfidence: 0.65,
+          minHandPresenceConfidence: 0.65,
+          minTrackingConfidence: 0.65,
         });
       }
 
@@ -203,13 +207,28 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
             const results = landmarker.detectForVideo(video, performance.now());
 
             if (results.landmarks && results.landmarks.length > 0) {
-              setHandDetected(true);
-              let detectedPinch = false;
-              let detectedPoint = false;
-              let detectedSwirl = false;
+              // Hanya jejak 1 tangan utama sahaja (tangan pertama/paling hampir)
+              const landmarks = results.landmarks[0];
+              const thumb = landmarks[4];
+              const indexTip = landmarks[8];
+              const wrist = landmarks[0];
+              const midMcp = landmarks[9];
+              const palmSize = Math.hypot(midMcp.x - wrist.x, midMcp.y - wrist.y) || 0;
 
-              for (const landmarks of results.landmarks) {
-                // Draw mirrored skeleton
+              // Abaikan tangan yang terlalu jauh di latar belakang (cth: pelajar di belakang kelas)
+              if (palmSize < 0.08) {
+                setHandDetected(false);
+                setActiveGesture('none');
+                setIsDripping(false);
+                setIsSwirling(false);
+                pinchFramesRef.current = 0;
+              } else {
+                setHandDetected(true);
+                let detectedPinch = false;
+                let detectedPoint = false;
+                let detectedSwirl = false;
+
+                // Draw mirrored skeleton for the single active hand
                 ctx.strokeStyle = '#38bdf8';
                 ctx.lineWidth = 2.5;
                 for (const [a, b] of HAND_CONNECTIONS) {
@@ -230,28 +249,26 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
                   ctx.fill();
                 }
 
-                // 1. Pinch detection (Thumb tip 4 & Index tip 8) normalized by palm size (0 to 9)
-                const thumb = landmarks[4];
-                const indexTip = landmarks[8];
-                const wrist = landmarks[0];
-                const midMcp = landmarks[9];
-
-                const palmSize = Math.hypot(midMcp.x - wrist.x, midMcp.y - wrist.y) || 0.2;
+                // 1. Pinch detection (Thumb tip 4 & Index tip 8) normalized by palm size
                 const pinchDist = Math.hypot(thumb.x - indexTip.x, thumb.y - indexTip.y);
                 const normPinch = pinchDist / palmSize;
                 setPinchRatio(Math.max(0, Math.min(100, Math.round((1 - normPinch / 0.8) * 100))));
 
                 if (normPinch < 0.34) {
-                  detectedPinch = true;
-                  // Highlight pinch point
+                  pinchFramesRef.current += 1;
+                  // Perlukan sekurang-kurangnya 3 frame berturut-turut untuk sahkan cubitan (elak tersentuh)
+                  if (pinchFramesRef.current >= 3) {
+                    detectedPinch = true;
+                  }
                   const mx = ((1 - thumb.x) + (1 - indexTip.x)) * 0.5 * canvas.width;
                   const my = (thumb.y + indexTip.y) * 0.5 * canvas.height;
-                  ctx.strokeStyle = '#22c55e';
+                  ctx.strokeStyle = detectedPinch ? '#22c55e' : '#facc15';
                   ctx.lineWidth = 3;
                   ctx.beginPath();
                   ctx.arc(mx, my, 14, 0, Math.PI * 2);
                   ctx.stroke();
                 } else {
+                  pinchFramesRef.current = 0;
                   // 2. Single-finger point up (Index extended, middle/ring curled) -> +1 drop
                   const indexExtended = landmarks[8].y < landmarks[6].y - 0.04;
                   const middleCurled = landmarks[12].y > landmarks[10].y;
@@ -270,34 +287,35 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
                   }
                 }
                 lastWristXRef.current = wrist.x;
-              }
 
-              const now = performance.now();
-              if (detectedPinch) {
-                setActiveGesture('pinch');
-                setIsDripping(true);
-              } else {
-                setIsDripping(false);
-                if (detectedPoint) {
-                  setActiveGesture('point');
-                  if (now > pointCooldownRef.current) {
-                    pointCooldownRef.current = now + 650;
-                    setBuretteVolume((prev) =>
-                      prev >= 50.0 ? 50.0 : Math.min(50.0, Math.round((prev + 0.05) * 100) / 100)
-                    );
-                  }
-                } else if (detectedSwirl || now < swirlCooldownRef.current) {
-                  setActiveGesture('swirl');
+                const now = performance.now();
+                if (detectedPinch) {
+                  setActiveGesture('pinch');
+                  setIsDripping(true);
                 } else {
-                  setActiveGesture('none');
+                  setIsDripping(false);
+                  if (detectedPoint) {
+                    setActiveGesture('point');
+                    if (now > pointCooldownRef.current) {
+                      pointCooldownRef.current = now + 650;
+                      setBuretteVolume((prev) =>
+                        prev >= 50.0 ? 50.0 : Math.min(50.0, Math.round((prev + 0.05) * 100) / 100)
+                      );
+                    }
+                  } else if (detectedSwirl || now < swirlCooldownRef.current) {
+                    setActiveGesture('swirl');
+                  } else {
+                    setActiveGesture('none');
+                  }
                 }
+                setIsSwirling(detectedSwirl || now < swirlCooldownRef.current);
               }
-              setIsSwirling(detectedSwirl || now < swirlCooldownRef.current);
             } else {
               setHandDetected(false);
               setActiveGesture('none');
               setIsDripping(false);
               setIsSwirling(false);
+              pinchFramesRef.current = 0;
               lastWristXRef.current = null;
             }
           }
@@ -696,8 +714,8 @@ export const TitrationHandMotionVRModal: React.FC<Props> = ({ isOpen, onClose })
                   <span className="text-xs font-bold text-white">
                     {cameraActive
                       ? handDetected
-                        ? 'Tangan Dikesan ✓'
-                        : 'Tunjukkan Tangan ke Kamera'
+                        ? '1 Tangan Utama Dikesan ✓'
+                        : 'Tunjukkan 1 Tangan ke Kamera'
                       : 'Kamera Pengesan Tangan'}
                   </span>
                 </div>
