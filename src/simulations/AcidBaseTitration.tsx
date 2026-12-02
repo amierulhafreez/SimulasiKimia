@@ -13,7 +13,9 @@ import {
   Table2,
   Calculator,
   Palette,
+  Glasses,
 } from 'lucide-react';
+import { TitrationHandMotionVRModal } from '../components/TitrationHandMotionVRModal';
 
 type IndicatorType = 'fenolftalein' | 'metil-jingga';
 type DripSpeed = 'slow' | 'fast';
@@ -44,6 +46,7 @@ export const AcidBaseTitration: React.FC = () => {
   >('none');
   const [hasRecordedCompletion, setHasRecordedCompletion] = useState<boolean>(false);
   const [records, setRecords] = useState<TitrationRecord[]>([]);
+  const [showVRHandMotion, setShowVRHandMotion] = useState<boolean>(false);
 
   // Drip loop: keeps running past 25.00 cm³ unless user clicks Stop
   useEffect(() => {
@@ -228,13 +231,26 @@ export const AcidBaseTitration: React.FC = () => {
             Kelalang kon: <strong className="text-purple-900">25.0 cm³ KOH 1.0 mol dm⁻³ (1.0 M)</strong>
           </span>
         </div>
-        <button
-          onClick={handleReset}
-          className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Set Semula
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setIsDripping(false);
+              setShowVRHandMotion(true);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white flex items-center gap-1.5 text-xs font-bold shadow-sm transition cursor-pointer"
+          >
+            <Glasses className="w-3.5 h-3.5" />
+            <span>Explore VR / Hand Motion</span>
+          </button>
+          <button
+            onClick={handleReset}
+            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 flex items-center gap-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Set Semula
+          </button>
+        </div>
       </div>
 
       {/* Single-Screen Lab Cockpit (12 cols: Apparatus SVG Left, All Options/Readings/Controls Right) */}
@@ -766,6 +782,11 @@ export const AcidBaseTitration: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <TitrationHandMotionVRModal
+        isOpen={showVRHandMotion}
+        onClose={() => setShowVRHandMotion(false)}
+      />
     </div>
   );
 };
