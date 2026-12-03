@@ -1,0 +1,1017 @@
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  X,
+  Glasses,
+  RotateCcw,
+  Box,
+  Sparkles,
+  CheckCircle2,
+  Atom as AtomIcon,
+  Move3d,
+  Plus,
+  Link2,
+  Trash2,
+  Info,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  ATOM_MAP,
+  ATOM_PALETTE,
+  BondOrder,
+  CARBON_COMPOUNDS,
+  CarbonCompound,
+  ElementSymbol,
+  EMPTY_COUNTS,
+  AtomCounts,
+  computeBondSignature,
+  findExactCompounds,
+  formatFormulaFromCounts,
+} from '../data/carbonStructures';
+import { analytics } from '../services/analytics';
+
+const SIM_ID = 'formula-struktur-karbon';
+
+interface Node3D {
+  id: number;
+  element: ElementSymbol;
+  x: number;
+  y: number;
+  z: number;
+  isFunctional?: boolean;
+}
+
+interface Bond3D {
+  from: number;
+  to: number;
+  order: BondOrder;
+}
+
+const ATOM_RADIUS: Record<ElementSymbol, number> = {
+  C: 0.44,
+  H: 0.27,
+  O: 0.40,
+  N: 0.41,
+  Cl: 0.46,
+  Br: 0.50,
+  I: 0.54,
+};
+
+// Convert 2D KSSM compound coordinates (gx, gy) into chemically realistic 3D tetrahedral/planar positions
+function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3D[] } {
+  const n = compound.nodes.length;
+  if (n === 0) return { nodes: [], bonds: [] };
+
+  // Compute centroid so molecule sits centered at (0, 0, 0)
+  let sumX = 0;
+  let sumY = 0;
+  for (const node of compound.nodes) {
+    sumX += node.gx;
+    sumY += node.gy;
+  }
+  const cx = sumX / n;
+  const cy = sumY / n;
+
+  // Check which atoms have double/triple bonds (planar sp2/sp) vs only single bonds (sp3 3D)
+  const hasMultipleBond = new Set<number>();
+  for (const b of compound.bonds) {
+    if (b.order >= 2) {
+      hasMultipleBond.add(b.from);
+      hasMultipleBond.add(b.to);
+    }
+  }
+
+  const scale = 1.35;
+  const nodes: Node3D[] = compound.nodes.map((node, idx) => {
+    const x = (node.gx - cx) * scale;
+    const y = -(node.gy - cy) * scale; // flip SVG Y-down to 3D Y-up
+    let z = 0;
+
+    if (node.element === 'C' || node.element === 'N' || node.element === 'O') {
+      if (!hasMultipleBond.has(idx)) {
+        // Subtle tetrahedral stagger along backbone
+        z = idx % 2 === 0 ? 0.28 : -0.28;
+      }
+    } else {
+      // Terminal H / halogens: fan out in Z for true 3D tetrahedral look
+      const neighborBond = compound.bonds.find((b) => b.from === idx || b.to === idx);
+      const parentIdx = neighborBond
+        ? neighborBond.from === idx
+          ? neighborBond.to
+          : neighborBond.from
+        : -1;
+      if (parentIdx >= 0 && !hasMultipleBond.has(parentIdx)) {
+        const parent = compound.nodes[parentIdx];
+        const dx = node.gx - parent.gx;
+        const dy = node.gy - parent.gy;
+        // Alternate Z depth based on direction & index
+        if (Math.abs(dy) > Math.abs(dx)) {
+          z = dy < 0 ? 0.52 : -0.52;
+        } else {
+          z = idx % 2 === 0 ? 0.45 : -0.45;
+        }
+      }
+    }
+
+    return {
+      id: idx,
+      element: node.element,
+      x,
+      y,
+      z,
+      isFunctional: node.isFunctional,
+    };
+  });
+
+  const bonds: Bond3D[] = compound.bonds.map((b) => ({
+    from: b.from,
+    to: b.to,
+    order: b.order,
+  }));
+
+  return { nodes, bonds };
+}
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  const [vrModeTab, setVrModeTab] = useState<'teroka' | 'bina'>('teroka');
+  const [selectedCompoundId, setSelectedCompoundId] = useState<string>('etanol');
+  const [vrStereoMode, setVrStereoMode] = useState<boolean>(false);
+  const [autoRotate, setAutoRotate] = useState<boolean>(true);
+  const [webXRSupported, setWebXRSupported] = useState<boolean>(false);
+  const [webXRActive, setWebXRActive] = useState<boolean>(false);
+  const [selectedAtomInfo, setSelectedAtomInfo] = useState<{
+    id: number;
+    element: ElementSymbol;
+    isFunctional?: boolean;
+  } | null>(null);
+
+  // 3D Builder state (Mod Bina 3D)
+  const [builderNodes, setBuilderNodes] = useState<Node3D[]>([
+    { id: 1, element: 'C', x: -0.68, y: 0, z: 0 },
+    { id: 2, element: 'C', x: 0.68, y: 0, z: 0 },
+  ]);
+  const [builderBonds, setBuilderBonds] = useState<Bond3D[]>([{ from: 1, to: 2, order: 1 }]);
+  const [nextNodeId, setNextNodeId] = useState<number>(3);
+  const [activeBondOrder, setActiveBondOrder] = useState<BondOrder>(1);
+  const [bondStartNodeId, setBondStartNodeId] = useState<number | null>(null);
+  const [builderCelebratedId, setBuilderCelebratedId] = useState<string | null>(null);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rendererRef = useRef<any>(null);
+  const sceneRef = useRef<any>(null);
+  const cameraRef = useRef<any>(null);
+  const moleculeGroupRef = useRef<any>(null);
+  const atomMeshesRef = useRef<any[]>([]);
+  const threeModRef = useRef<any>(null);
+  const rafRef = useRef<number | null>(null);
+
+  // Orbit camera spherical coordinates
+  const orbitRef = useRef<{ theta: number; phi: number; radius: number }>({
+    theta: 0.4,
+    phi: 1.25,
+    radius: 7.5,
+  });
+  const isDraggingRef = useRef<boolean>(false);
+  const dragMovedRef = useRef<boolean>(false);
+  const lastPtrRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const autoRotateRef = useRef<boolean>(autoRotate);
+  const vrStereoRef = useRef<boolean>(vrStereoMode);
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+  }, [autoRotate]);
+
+  useEffect(() => {
+    vrStereoRef.current = vrStereoMode;
+  }, [vrStereoMode]);
+
+  const selectedCompound = useMemo(
+    () => CARBON_COMPOUNDS.find((c) => c.id === selectedCompoundId) || CARBON_COMPOUNDS[0],
+    [selectedCompoundId]
+  );
+
+  // Validate 3D Builder molecule using the exact KSSM engine from carbonStructures.ts
+  const builderCounts = useMemo<AtomCounts>(() => {
+    const counts: AtomCounts = { ...EMPTY_COUNTS };
+    for (const n of builderNodes) counts[n.element] += 1;
+    return counts;
+  }, [builderNodes]);
+
+  const builderFormula = useMemo(() => formatFormulaFromCounts(builderCounts), [builderCounts]);
+
+  const builderMatches = useMemo(() => {
+    if (builderNodes.length === 0) return [];
+    const candidates = findExactCompounds(builderCounts);
+    if (candidates.length === 0) return [];
+    const idxMap = new Map<number, number>();
+    builderNodes.forEach((n, idx) => idxMap.set(n.id, idx));
+    const userElements = builderNodes.map((n) => n.element);
+    const userBonds = builderBonds
+      .map((b) => ({
+        from: idxMap.get(b.from) ?? -1,
+        to: idxMap.get(b.to) ?? -1,
+        order: b.order,
+      }))
+      .filter((b) => b.from >= 0 && b.to >= 0);
+    const userSig = computeBondSignature(userElements, userBonds);
+    return candidates.filter((comp) => {
+      const compSig = computeBondSignature(
+        comp.nodes.map((n) => n.element),
+        comp.bonds
+      );
+      return compSig === userSig;
+    });
+  }, [builderNodes, builderBonds, builderCounts]);
+
+  useEffect(() => {
+    if (vrModeTab === 'bina' && builderMatches.length > 0) {
+      const top = builderMatches[0];
+      if (builderCelebratedId !== top.id) {
+        setBuilderCelebratedId(top.id);
+        analytics.recordSimulationClick(SIM_ID, 2);
+        confetti({ particleCount: 55, spread: 60, origin: { y: 0.6 } });
+      }
+    }
+  }, [vrModeTab, builderMatches, builderCelebratedId]);
+
+  // Check WebXR support once
+  useEffect(() => {
+    if (!isOpen) return;
+    const navAny = navigator as any;
+    if (navAny?.xr?.isSessionSupported) {
+      navAny.xr
+        .isSessionSupported('immersive-vr')
+        .then((supported: boolean) => setWebXRSupported(supported))
+        .catch(() => setWebXRSupported(false));
+    }
+  }, [isOpen]);
+
+  // Rebuild 3D Molecule Mesh inside Three.js Group whenever compound or builder changes
+  const rebuildMoleculeMeshes = useCallback(() => {
+    const THREE = threeModRef.current;
+    const group = moleculeGroupRef.current;
+    if (!THREE || !group) return;
+
+    // Dispose old children
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach((m: any) => m.dispose());
+        else child.material.dispose();
+      }
+    }
+    atomMeshesRef.current = [];
+
+    const data =
+      vrModeTab === 'teroka'
+        ? compoundTo3D(selectedCompound)
+        : { nodes: builderNodes, bonds: builderBonds };
+
+    const nodeById = new Map<number, Node3D>();
+    data.nodes.forEach((n) => nodeById.set(n.id, n));
+
+    // Create 3D Atom Spheres
+    for (const node of data.nodes) {
+      const def = ATOM_MAP[node.element];
+      const radius = ATOM_RADIUS[node.element] || 0.35;
+      const geo = new THREE.SphereGeometry(radius, 32, 24);
+      const isSelectedStart = vrModeTab === 'bina' && bondStartNodeId === node.id;
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(def.fill),
+        roughness: node.element === 'H' ? 0.25 : 0.3,
+        metalness: node.element === 'C' ? 0.25 : 0.1,
+        emissive: isSelectedStart
+          ? new THREE.Color('#22d3ee')
+          : node.isFunctional
+          ? new THREE.Color('#6366f1')
+          : new THREE.Color('#000000'),
+        emissiveIntensity: isSelectedStart ? 0.65 : node.isFunctional ? 0.25 : 0,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(node.x, node.y, node.z);
+      mesh.userData = { nodeId: node.id, element: node.element, isFunctional: node.isFunctional };
+      group.add(mesh);
+      atomMeshesRef.current.push(mesh);
+
+      // Subtle glowing halo ring on functional group atoms or selected bond start
+      if (node.isFunctional || isSelectedStart) {
+        const ringGeo = new THREE.RingGeometry(radius + 0.06, radius + 0.11, 32);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: isSelectedStart ? '#22d3ee' : '#fbbf24',
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.75,
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.set(node.x, node.y, node.z);
+        ring.lookAt(cameraRef.current?.position || new THREE.Vector3(0, 0, 8));
+        group.add(ring);
+      }
+    }
+
+    // Create 3D Covalent Bond Cylinders (Single, Double, Triple)
+    const upVec = new THREE.Vector3(0, 1, 0);
+    for (const bond of data.bonds) {
+      const a = nodeById.get(bond.from);
+      const b = nodeById.get(bond.to);
+      if (!a || !b) continue;
+
+      const start = new THREE.Vector3(a.x, a.y, a.z);
+      const end = new THREE.Vector3(b.x, b.y, b.z);
+      const dir = new THREE.Vector3().subVectors(end, start);
+      const len = dir.length();
+      if (len < 0.01) continue;
+
+      const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+      const quat = new THREE.Quaternion().setFromUnitVectors(upVec, dir.clone().normalize());
+
+      // Perpendicular offset vector for double/triple bonds
+      const perp = new THREE.Vector3(0, 0, 1);
+      if (Math.abs(dir.clone().normalize().dot(perp)) > 0.9) {
+        perp.set(1, 0, 0);
+      }
+      perp.crossVectors(dir, perp).normalize();
+
+      const offsets =
+        bond.order === 1 ? [0] : bond.order === 2 ? [-0.09, 0.09] : [-0.14, 0, 0.14];
+      const cylRadius = bond.order === 1 ? 0.075 : 0.055;
+
+      for (const off of offsets) {
+        const cylGeo = new THREE.CylinderGeometry(cylRadius, cylRadius, len, 16);
+        const cylMat = new THREE.MeshStandardMaterial({
+          color: bond.order >= 2 ? '#38bdf8' : '#cbd5e1',
+          roughness: 0.35,
+          metalness: 0.3,
+        });
+        const cyl = new THREE.Mesh(cylGeo, cylMat);
+        cyl.position.copy(mid).addScaledVector(perp, off);
+        cyl.quaternion.copy(quat);
+        group.add(cyl);
+      }
+    }
+  }, [vrModeTab, selectedCompound, builderNodes, builderBonds, bondStartNodeId]);
+
+  // Lazy-load Three.js & initialize 3D/WebXR scene
+  useEffect(() => {
+    if (!isOpen) return;
+    let mounted = true;
+
+    const initThree = async () => {
+      const container = containerRef.current;
+      if (!container) return;
+
+      const THREE = await import('three');
+      if (!mounted) return;
+      threeModRef.current = THREE;
+
+      const width = container.clientWidth || 640;
+      const height = container.clientHeight || 420;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#020617');
+      sceneRef.current = scene;
+
+      const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 100);
+      cameraRef.current = camera;
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height);
+      rendererRef.current = renderer;
+
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      // Studio + Lab Lighting
+      const ambient = new THREE.AmbientLight('#e2e8f0', 0.9);
+      scene.add(ambient);
+      const keyLight = new THREE.DirectionalLight('#ffffff', 1.4);
+      keyLight.position.set(5, 8, 6);
+      scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight('#38bdf8', 0.75);
+      rimLight.position.set(-6, -3, -5);
+      scene.add(rimLight);
+
+      // Subtle 3D Lab Floor Grid
+      const grid = new THREE.GridHelper(18, 24, '#0ea5e9', '#1e293b');
+      grid.position.y = -3.2;
+      scene.add(grid);
+
+      const group = new THREE.Group();
+      scene.add(group);
+      moleculeGroupRef.current = group;
+
+      rebuildMoleculeMeshes();
+
+      const handleResize = () => {
+        if (!container || !rendererRef.current || !cameraRef.current) return;
+        const w = container.clientWidth || 640;
+        const h = container.clientHeight || 420;
+        cameraRef.current.aspect = w / h;
+        cameraRef.current.updateProjectionMatrix();
+        rendererRef.current.setSize(w, h);
+      };
+      window.addEventListener('resize', handleResize);
+
+      // Render Loop (supports both standard 3D Orbit and Stereoscopic VR Split-Screen)
+      renderer.setAnimationLoop(() => {
+        if (!mounted) return;
+        if (autoRotateRef.current && !isDraggingRef.current && !renderer.xr.isPresenting) {
+          orbitRef.current.theta += 0.0045;
+        }
+
+        const { theta, phi, radius } = orbitRef.current;
+        if (!renderer.xr.isPresenting) {
+          camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+          camera.position.y = radius * Math.cos(phi);
+          camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+          camera.lookAt(0, 0, 0);
+        }
+
+        if (vrStereoRef.current && !renderer.xr.isPresenting) {
+          const w = renderer.domElement.clientWidth || 640;
+          const h = renderer.domElement.clientHeight || 420;
+          renderer.setScissorTest(true);
+
+          const eyeOffset = 0.14;
+          const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+          const origPos = camera.position.clone();
+
+          // Left Eye
+          camera.aspect = (w * 0.5) / h;
+          camera.updateProjectionMatrix();
+          camera.position.copy(origPos).addScaledVector(rightVec, -eyeOffset);
+          renderer.setViewport(0, 0, w * 0.5, h);
+          renderer.setScissor(0, 0, w * 0.5, h);
+          renderer.render(scene, camera);
+
+          // Right Eye
+          camera.position.copy(origPos).addScaledVector(rightVec, eyeOffset);
+          renderer.setViewport(w * 0.5, 0, w * 0.5, h);
+          renderer.setScissor(w * 0.5, 0, w * 0.5, h);
+          renderer.render(scene, camera);
+
+          camera.position.copy(origPos);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setScissorTest(false);
+        } else {
+          const w = renderer.domElement.clientWidth || 640;
+          const h = renderer.domElement.clientHeight || 420;
+          renderer.setViewport(0, 0, w, h);
+          renderer.render(scene, camera);
+        }
+      });
+
+      return () => {
+        window.removeEventListener('resize', handleResize);
+      };
+    };
+
+    initThree();
+
+    return () => {
+      mounted = false;
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rendererRef.current) {
+        rendererRef.current.setAnimationLoop(null);
+        rendererRef.current.dispose();
+        rendererRef.current = null;
+      }
+    };
+  }, [isOpen, rebuildMoleculeMeshes]);
+
+  // Rebuild meshes when molecule or builder state updates
+  useEffect(() => {
+    rebuildMoleculeMeshes();
+  }, [rebuildMoleculeMeshes]);
+
+  // Mobile Gyroscope support in Stereo VR mode
+  useEffect(() => {
+    if (!isOpen || !vrStereoMode) return;
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      if (e.alpha !== null && e.beta !== null) {
+        orbitRef.current.theta = (e.alpha * Math.PI) / 180;
+        orbitRef.current.phi = Math.max(0.35, Math.min(2.7, (e.beta * Math.PI) / 180));
+      }
+    };
+    window.addEventListener('deviceorientation', handleOrientation);
+    return () => window.removeEventListener('deviceorientation', handleOrientation);
+  }, [isOpen, vrStereoMode]);
+
+  // Enter true WebXR Immersive VR Session (for Meta Quest / Pico / VR Headsets)
+  const handleEnterWebXR = async () => {
+    const renderer = rendererRef.current;
+    const navAny = navigator as any;
+    if (!renderer || !navAny?.xr) return;
+    try {
+      if (webXRActive) {
+        const session = renderer.xr.getSession();
+        if (session) await session.end();
+        setWebXRActive(false);
+        return;
+      }
+      renderer.xr.enabled = true;
+      const session = await navAny.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor'],
+      });
+      session.addEventListener('end', () => setWebXRActive(false));
+      await renderer.xr.setSession(session);
+      setWebXRActive(true);
+      analytics.recordSimulationClick(SIM_ID, 3);
+    } catch {
+      setWebXRActive(false);
+    }
+  };
+
+  // Raycast click on 3D atom spheres
+  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (dragMovedRef.current) return;
+    const THREE = threeModRef.current;
+    const camera = cameraRef.current;
+    const container = containerRef.current;
+    if (!THREE || !camera || !container) return;
+
+    const rect = container.getBoundingClientRect();
+    const mouse = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(atomMeshesRef.current, false);
+
+    if (hits.length > 0) {
+      const { nodeId, element, isFunctional } = hits[0].object.userData as {
+        nodeId: number;
+        element: ElementSymbol;
+        isFunctional?: boolean;
+      };
+      setSelectedAtomInfo({ id: nodeId, element, isFunctional });
+
+      if (vrModeTab === 'bina') {
+        if (bondStartNodeId === null) {
+          setBondStartNodeId(nodeId);
+        } else if (bondStartNodeId === nodeId) {
+          setBondStartNodeId(null);
+        } else {
+          // Toggle or add bond between bondStartNodeId and nodeId
+          setBuilderBonds((prev) => {
+            const exists = prev.find(
+              (b) =>
+                (b.from === bondStartNodeId && b.to === nodeId) ||
+                (b.from === nodeId && b.to === bondStartNodeId)
+            );
+            if (exists) {
+              return prev.map((b) =>
+                b === exists ? { ...b, order: activeBondOrder } : b
+              );
+            }
+            return [...prev, { from: bondStartNodeId, to: nodeId, order: activeBondOrder }];
+          });
+          setBondStartNodeId(null);
+        }
+      }
+    } else {
+      setSelectedAtomInfo(null);
+      if (vrModeTab === 'bina') setBondStartNodeId(null);
+    }
+  };
+
+  // Add atom in 3D Builder (places neatly in a 3D ring/spiral around origin)
+  const handleAddBuilderAtom = (el: ElementSymbol) => {
+    const angle = nextNodeId * 1.15;
+    const dist = 1.4 + (nextNodeId % 3) * 0.55;
+    const z = ((nextNodeId % 2 === 0 ? 1 : -1) * 0.55);
+    const newNode: Node3D = {
+      id: nextNodeId,
+      element: el,
+      x: Math.cos(angle) * dist,
+      y: Math.sin(angle) * (dist * 0.75),
+      z,
+    };
+    setBuilderNodes((prev) => [...prev, newNode]);
+    setNextNodeId((id) => id + 1);
+  };
+
+  const handleResetBuilder = () => {
+    setBuilderNodes([
+      { id: 1, element: 'C', x: -0.68, y: 0, z: 0 },
+      { id: 2, element: 'C', x: 0.68, y: 0, z: 0 },
+    ]);
+    setBuilderBonds([{ from: 1, to: 2, order: 1 }]);
+    setNextNodeId(3);
+    setBondStartNodeId(null);
+    setBuilderCelebratedId(null);
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[70] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+      <div className="w-full max-w-6xl max-h-[95vh] bg-slate-900 border border-slate-700/80 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col text-slate-100">
+        {/* Top Bar */}
+        <div className="px-4 sm:px-6 py-3 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-600 flex items-center justify-center shadow-lg">
+              <Box className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-display font-bold text-sm sm:text-base text-white">
+                  Sebatian Karbon 3D & VR Explorer
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                  WEBXR + 3D 360°
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Teroka struktur ruang 3D sebatian KSSM & bina molekul dalam persekitaran VR
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Mode Switch */}
+            <div className="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setVrModeTab('teroka')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                  vrModeTab === 'teroka' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Teroka Molekul 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => setVrModeTab('bina')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                  vrModeTab === 'bina' ? 'bg-cyan-600 text-white' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Bina Struktur 3D
+              </button>
+            </div>
+
+            {webXRSupported && (
+              <button
+                type="button"
+                onClick={handleEnterWebXR}
+                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
+              >
+                <Glasses className="w-3.5 h-3.5" />
+                <span>{webXRActive ? 'Keluar WebXR' : 'Masuk VR (WebXR)'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setVrStereoMode((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                vrStereoMode
+                  ? 'bg-indigo-600 text-white border-indigo-400 shadow-lg'
+                  : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+              }`}
+              title="Mod Gogel VR (Cardboard Split-Screen)"
+            >
+              <Glasses className="w-3.5 h-3.5" />
+              <span>{vrStereoMode ? 'Mod VR Aktif' : 'Mod VR'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-600/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition cursor-pointer"
+              aria-label="Tutup"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Main Body */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* LEFT 8 COLS: Three.js 3D / VR Viewport */}
+          <div className="lg:col-span-8 flex flex-col gap-3">
+            <div className="relative rounded-2xl bg-slate-950 border border-slate-700/80 overflow-hidden min-h-[380px] sm:min-h-[450px]">
+              {/* Top Overlay HUD */}
+              <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+                <div className="bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-xl px-3 py-2">
+                  {vrModeTab === 'teroka' ? (
+                    <>
+                      <div className="text-[10px] uppercase tracking-wider text-indigo-400 font-bold">
+                        {selectedCompound.homologousSeries} · {selectedCompound.categoryType}
+                      </div>
+                      <div className="text-sm font-extrabold text-white mt-0.5">
+                        {selectedCompound.name} ({selectedCompound.molecularFormula})
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-[10px] uppercase tracking-wider text-cyan-400 font-bold">
+                        Pembina Molekul 3D (Klik 2 Atom untuk Ikatan)
+                      </div>
+                      <div className="text-sm font-extrabold text-white mt-0.5">
+                        Formula: <span className="font-mono text-cyan-300">{builderFormula}</span>{' '}
+                        {builderMatches.length > 0 && (
+                          <span className="ml-1 text-emerald-300">· ✓ {builderMatches[0].name}</span>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 pointer-events-auto">
+                  <button
+                    type="button"
+                    onClick={() => setAutoRotate((r) => !r)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1 cursor-pointer ${
+                      autoRotate
+                        ? 'bg-indigo-600/80 border-indigo-400 text-white'
+                        : 'bg-slate-900/80 border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Auto-Pusing</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      orbitRef.current = { theta: 0.4, phi: 1.25, radius: 7.5 };
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    Reset Kamera
+                  </button>
+                </div>
+              </div>
+
+              {/* Three.js Canvas Mount */}
+              <div
+                ref={containerRef}
+                onMouseDown={(e) => {
+                  isDraggingRef.current = true;
+                  dragMovedRef.current = false;
+                  lastPtrRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onMouseMove={(e) => {
+                  if (!isDraggingRef.current) return;
+                  const dx = e.clientX - lastPtrRef.current.x;
+                  const dy = e.clientY - lastPtrRef.current.y;
+                  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragMovedRef.current = true;
+                  lastPtrRef.current = { x: e.clientX, y: e.clientY };
+                  orbitRef.current.theta -= dx * 0.008;
+                  orbitRef.current.phi = Math.max(
+                    0.25,
+                    Math.min(2.85, orbitRef.current.phi - dy * 0.008)
+                  );
+                }}
+                onMouseUp={() => {
+                  isDraggingRef.current = false;
+                }}
+                onMouseLeave={() => {
+                  isDraggingRef.current = false;
+                }}
+                onWheel={(e) => {
+                  orbitRef.current.radius = Math.max(
+                    3.5,
+                    Math.min(14, orbitRef.current.radius + e.deltaY * 0.006)
+                  );
+                }}
+                onClick={handleStageClick}
+                className="w-full h-[380px] sm:h-[450px] cursor-grab active:cursor-grabbing"
+              />
+
+              {/* Atom Inspector Pill */}
+              {selectedAtomInfo && (
+                <div className="absolute bottom-10 left-3 z-20 bg-slate-900/90 backdrop-blur-md border border-cyan-500/50 rounded-xl px-3 py-2 text-xs">
+                  <span className="font-bold text-cyan-300">
+                    Atom {ATOM_MAP[selectedAtomInfo.element].name} ({selectedAtomInfo.element})
+                  </span>{' '}
+                  · Valensi: <strong>{ATOM_MAP[selectedAtomInfo.element].valency} ikatan</strong>
+                  {selectedAtomInfo.isFunctional && (
+                    <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+                      Kumpulan Berfungsi
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Bottom Controls Hint */}
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/70 text-[10px] text-slate-300 flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
+                <Move3d className="w-3 h-3 text-indigo-400" />
+                <span>Seret untuk pusing 360° · Skrol untuk zum · Klik atom untuk periksa</span>
+              </div>
+            </div>
+
+            {/* CPK Color Legend */}
+            <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">
+                Kod Warna Atom 3D (CPK):
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                {ATOM_PALETTE.map((a) => (
+                  <span key={a.symbol} className="inline-flex items-center gap-1.5 text-slate-200 font-semibold">
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/40"
+                      style={{ backgroundColor: a.fill }}
+                    />
+                    {a.symbol} ({a.name})
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT 4 COLS: Compound Selector & Info OR 3D Builder Controls */}
+          <div className="lg:col-span-4 flex flex-col gap-3">
+            {vrModeTab === 'teroka' ? (
+              <>
+                {/* Compound Picker from CARBON_COMPOUNDS */}
+                <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                    <AtomIcon className="w-3.5 h-3.5" />
+                    <span>Pilih Sebatian Karbon KSSM ({CARBON_COMPOUNDS.length})</span>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto pr-1 grid grid-cols-1 gap-1.5">
+                    {CARBON_COMPOUNDS.map((c) => {
+                      const active = c.id === selectedCompoundId;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCompoundId(c.id);
+                            setSelectedAtomInfo(null);
+                          }}
+                          className={`px-3 py-2 rounded-xl border text-left transition flex items-center justify-between cursor-pointer ${
+                            active
+                              ? 'bg-indigo-600/30 border-indigo-400 text-white'
+                              : 'bg-slate-900/60 border-slate-700/70 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-xs font-bold">{c.name}</div>
+                            <div className="text-[10px] text-slate-400">{c.homologousSeries}</div>
+                          </div>
+                          <span className="font-mono text-xs font-bold text-cyan-300">
+                            {c.molecularFormula}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Full KSSM Information Card (from carbonStructures.ts) */}
+                <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 text-xs">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Info className="w-3.5 h-3.5" />
+                    <span>Maklumat Sebatian & Sifat Fizik</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="bg-slate-900/70 rounded-xl p-2 border border-slate-700/60">
+                      <div className="text-[10px] text-slate-400">Formula Am</div>
+                      <div className="font-mono font-bold text-white mt-0.5">{selectedCompound.generalFormula}</div>
+                    </div>
+                    <div className="bg-slate-900/70 rounded-xl p-2 border border-slate-700/60">
+                      <div className="text-[10px] text-slate-400">Kumpulan Berfungsi</div>
+                      <div className="font-bold text-amber-300 mt-0.5">{selectedCompound.functionalGroupNotation}</div>
+                    </div>
+                    <div className="bg-slate-900/70 rounded-xl p-2 border border-slate-700/60">
+                      <div className="text-[10px] text-slate-400">Keadaan & Takat Didih</div>
+                      <div className="font-semibold text-white mt-0.5">
+                        {selectedCompound.physical.stateAtRoomTemp} · {selectedCompound.physical.boilingPoint}
+                      </div>
+                    </div>
+                    <div className="bg-slate-900/70 rounded-xl p-2 border border-slate-700/60">
+                      <div className="text-[10px] text-slate-400">Keterlarutan Air</div>
+                      <div className="font-semibold text-white mt-0.5">{selectedCompound.physical.solubilityWater}</div>
+                    </div>
+                  </div>
+
+                  <p className="text-[11.5px] text-slate-200 leading-relaxed bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/60">
+                    {selectedCompound.kssmNote}
+                  </p>
+                </div>
+              </>
+            ) : (
+              /* 3D Builder Controls */
+              <>
+                <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>1. Tambah Atom ke Ruang 3D</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleResetBuilder}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ATOM_PALETTE.map((a) => (
+                      <button
+                        key={a.symbol}
+                        type="button"
+                        onClick={() => handleAddBuilderAtom(a.symbol)}
+                        className="py-1.5 px-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 flex items-center justify-center gap-1.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-white/40"
+                          style={{ backgroundColor: a.fill }}
+                        />
+                        <span>+{a.symbol}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>2. Jenis Ikatan Kovalen</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([1, 2, 3] as BondOrder[]).map((order) => (
+                      <button
+                        key={order}
+                        type="button"
+                        onClick={() => setActiveBondOrder(order)}
+                        className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          activeBondOrder === order
+                            ? 'bg-cyan-600 border-cyan-400 text-white'
+                            : 'bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {order === 1 ? 'Tunggal (—)' : order === 2 ? 'Ganda 2 (═)' : 'Ganda 3 (≡)'}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Klik <strong>atom pertama</strong> kemudian klik <strong>atom kedua</strong> di dalam paparan 3D untuk membentuk atau menukar ikatan.
+                  </p>
+                  {builderNodes.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lastId = builderNodes[builderNodes.length - 1].id;
+                        setBuilderNodes((prev) => prev.slice(0, -1));
+                        setBuilderBonds((prev) => prev.filter((b) => b.from !== lastId && b.to !== lastId));
+                      }}
+                      className="w-full py-1.5 rounded-xl bg-slate-900/80 hover:bg-rose-950/60 border border-slate-700 text-[11px] font-bold text-rose-300 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Buang Atom Terakhir</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Real-Time Verification Result */}
+                <div
+                  className={`rounded-2xl border p-3 text-xs ${
+                    builderMatches.length > 0
+                      ? 'bg-emerald-950/40 border-emerald-500/50'
+                      : 'bg-slate-800/50 border-slate-700/80'
+                  }`}
+                >
+                  {builderMatches.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-emerald-300 font-extrabold">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Sah KSSM: {builderMatches[0].name} ({builderMatches[0].molecularFormula})</span>
+                      </div>
+                      <p className="text-[11px] text-slate-200">{builderMatches[0].kssmNote}</p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-slate-300">
+                      <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <span>
+                        Teruskan menyambung atom mengikut valensi (C=4, H=1, O=2, N=3) untuk mengesahkan sebatian KSSM.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

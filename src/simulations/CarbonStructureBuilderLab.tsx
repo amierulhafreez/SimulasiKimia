@@ -18,7 +18,9 @@ import {
   Droplets,
   Zap,
   FlaskConical,
+  Glasses,
 } from 'lucide-react';
+import { CarbonStructureVRModal } from '../components/CarbonStructureVRModal';
 import { analytics } from '../services/analytics';
 import {
   ATOM_MAP,
@@ -77,6 +79,7 @@ export const CarbonStructureBuilderLab: React.FC = () => {
 
   const [verifiedCompound, setVerifiedCompound] = useState<CarbonCompound | null>(null);
   const [feedback, setFeedback] = useState<VerificationFeedback | null>(null);
+  const [showVRModal, setShowVRModal] = useState<boolean>(false);
 
   // Dragging placed nodes inside SVG sandbox
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -454,14 +457,24 @@ export const CarbonStructureBuilderLab: React.FC = () => {
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={handleReset}
-          className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1 transition cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Kosongkan
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowVRModal(true)}
+            className="px-3 py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+          >
+            <Glasses className="w-3.5 h-3.5" />
+            <span>Explore VR 3D</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1 transition cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Kosongkan
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -1217,6 +1230,11 @@ export const CarbonStructureBuilderLab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <CarbonStructureVRModal
+        isOpen={showVRModal}
+        onClose={() => setShowVRModal(false)}
+      />
     </div>
   );
 };
