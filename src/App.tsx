@@ -29,6 +29,8 @@ import {
   BookOpen,
   Calculator,
   ChevronRight,
+  Glasses,
+  Hand,
   HelpCircle,
   Layers,
   Search,
@@ -525,7 +527,9 @@ export const App: React.FC = () => {
             </h1>
 
             <p className="text-sm sm:text-[18px] text-[#6e6e73] font-normal max-w-2xl mx-auto leading-relaxed">
-              {SIMULATIONS_DATA.length} simulasi interaktif Kimia SPM KSSM — gabungkan pemerhatian makroskopik, zarah submikroskopik dan pengiraan langkah demi langkah.
+              {SIMULATIONS_DATA.length} simulasi interaktif Kimia SPM KSSM — kini dilengkapi{' '}
+              <strong className="text-[#1d1d1f] font-semibold">Mod VR 3D (WebXR)</strong> &amp;{' '}
+              <strong className="text-[#1d1d1f] font-semibold">Kawalan Gerakan Tangan</strong> di samping pemerhatian makroskopik, zarah submikroskopik dan pengiraan langkah demi langkah.
             </p>
 
             {/* Primary Apple Liquid Glass CTAs */}
@@ -584,40 +588,50 @@ export const App: React.FC = () => {
 
             {/* Bento Grid */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-              {/* Bento Card 1 (Large Dark Hero Tile) */}
-              <button
-                type="button"
-                onClick={() => handleLaunchById('elektrolisis')}
-                className="apple-reveal md:col-span-7 text-left rounded-[28px] p-7 sm:p-8 bg-[#111114] text-white border border-white/10 apple-bento-shadow-hover cursor-pointer flex flex-col justify-between min-h-[250px] relative overflow-hidden"
-              >
+              {/* Bento Card 1 (Large Dark Hero Tile — VR 3D & Hand Motion Tracking) */}
+              <div className="apple-reveal md:col-span-7 text-left rounded-[28px] p-7 sm:p-8 bg-[#111114] text-white border border-white/10 apple-bento-shadow-hover flex flex-col justify-between min-h-[250px] relative overflow-hidden">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-12 -bottom-12 w-64 h-64 rounded-full bg-blue-500/20 blur-3xl"
+                  className="pointer-events-none absolute -right-12 -bottom-12 w-64 h-64 rounded-full bg-cyan-500/20 blur-3xl"
                 />
-                <div className="relative z-10 space-y-3 max-w-lg">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Visualisasi Aras Johnstone</span>
+                <div className="relative z-10 space-y-3 max-w-xl">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                    <Glasses className="w-3.5 h-3.5" />
+                    <span>Mod VR 3D (WebXR) &amp; Hand Motion Tracking</span>
                   </div>
                   <h3 className="font-display font-bold text-2xl sm:text-3xl leading-tight">
-                    Nampak atom &amp; elektron bergerak secara masa nyata.
+                    Kawal eksperimen dengan gerakan tangan &amp; teroka zarah dalam VR 3D.
                   </h3>
                   <p className="text-sm text-white/65 leading-relaxed">
-                    Selaraskan pemerhatian bikar makroskopik bersama nyahcas ion pada anod dan katod dalam satu paparan serentak.
+                    Gunakan kamera web (Hand Motion) untuk mengawal pili buret pentitratan &amp; menguji keterlarutan garam, atau pakai headset VR (Pico / Meta Quest) untuk membina sebatian karbon, memindahkan elektron serta menuang radas Fe²⁺ ↔ Fe³⁺.
                   </p>
                 </div>
 
-                <div className="relative z-10 pt-6 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-sky-400 inline-flex items-center gap-1">
-                    Cuba Elektrolisis <ArrowUpRight className="w-4 h-4" />
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]" />
-                    <span className="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_12px_#38bdf8]" />
-                    <span className="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399]" />
+                <div className="relative z-10 pt-5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'pentitratan-asid-alkali', label: 'Pentitratan (Hand Motion)', icon: Hand },
+                      { id: 'keterlarutan-garam', label: 'Garam (Hand Motion)', icon: Hand },
+                      { id: 'penghasilan-sebatian-kovalen', label: 'Ikatan Kimia (VR)', icon: Glasses },
+                      { id: 'formula-struktur-karbon', label: 'Sebatian Karbon (VR)', icon: Glasses },
+                      { id: 'penukaran-ion-ferum', label: 'Ion Fe²⁺↔Fe³⁺ (VR)', icon: Glasses },
+                    ].map((item) => {
+                      const IconComp = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleLaunchById(item.id)}
+                          className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-cyan-500/25 border border-white/15 hover:border-cyan-400/50 text-[11px] font-semibold text-sky-300 hover:text-white inline-flex items-center gap-1 transition cursor-pointer"
+                        >
+                          <IconComp className="w-3 h-3" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              </button>
+              </div>
 
               {/* Bento Card 2 (Clean White Calculation Card) */}
               <button

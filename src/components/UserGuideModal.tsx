@@ -20,6 +20,8 @@ import {
   Monitor,
   Smartphone,
   ExternalLink,
+  Glasses,
+  Hand,
 } from 'lucide-react';
 
 interface UserGuideModalProps {
@@ -422,6 +424,37 @@ export const UserGuideModal: React.FC<UserGuideModalProps> = ({
                     <span><strong>Butang Set Semula:</strong> Terletak di bahagian dalam simulasi untuk memulakan semula eksperimen dari keadaan awal.</span>
                   </li>
                 </ul>
+              </div>
+
+              {/* NEW: Hand Motion & VR 3D Guide */}
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white border border-indigo-500/30 space-y-3">
+                <div className="flex items-center gap-2 text-cyan-300 font-bold text-xs uppercase tracking-wider">
+                  <Glasses className="w-4 h-4" />
+                  <span>Ciri Baharu: Mod Hand Motion &amp; VR 3D (WebXR)</span>
+                </div>
+                <p className="text-xs text-slate-200 leading-relaxed">
+                  Tekan butang <strong>Explore VR / Hand Motion</strong> di bahagian atas topik terpilih untuk merasai pengalaman amali maya secara imersif:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-white/10 border border-white/10 space-y-1.5">
+                    <div className="font-bold text-cyan-300 flex items-center gap-1.5">
+                      <Hand className="w-3.5 h-3.5" />
+                      <span>Hand Motion (Kamera Web)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Tersedia untuk <strong>Pentitratan Asid-Alkali</strong> &amp; <strong>Keterlarutan Garam</strong>. Aktifkan kamera, cubit (<em>pinch</em>) untuk mengawal pili buret atau menyeret ion/garam, goyang tangan untuk mengacau, dan tunjuk 1 jari untuk tukar suhu/titis tepat.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white/10 border border-white/10 space-y-1.5">
+                    <div className="font-bold text-amber-300 flex items-center gap-1.5">
+                      <Glasses className="w-3.5 h-3.5" />
+                      <span>Mod VR 3D (Headset &amp; 360°)</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Tersedia untuk <strong>Ikatan Kimia (NaCl, MgCl₂, CH₄, CO₂, N₂)</strong>, <strong>Sebatian Karbon 3D</strong>, dan <strong>Penukaran Ion Fe²⁺ ↔ Fe³⁺</strong>. Serasi headset WebXR (Pico, Meta Quest, Vision Pro), Google Cardboard, dan putaran 360° pada laptop/iPad.
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           )}
