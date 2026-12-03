@@ -24,9 +24,10 @@ interface BenchApparatusDef {
   label: string;
   formula: string;
   role: 'oxidizing' | 'reducing' | 'confirm';
-  kind: 'bottle' | 'spatula';
-  colorHex: string;
+  kind: 'dropper-bottle' | 'spatula-dish';
+  glassTint: string;
   liquidHex: string;
+  liquidOpacity: number;
   benchX: number;
   benchZ: number;
   halfOx?: string;
@@ -42,11 +43,12 @@ const BENCH_APPARATUS: BenchApparatusDef[] = [
     label: 'Air Bromin',
     formula: 'Br₂(ak)',
     role: 'oxidizing',
-    kind: 'bottle',
-    colorHex: '#9a3412',
-    liquidHex: '#ea580c',
-    benchX: -2.6,
-    benchZ: 0.4,
+    kind: 'dropper-bottle',
+    glassTint: '#fed7aa',
+    liquidHex: '#c2410c',
+    liquidOpacity: 0.88,
+    benchX: -2.85,
+    benchZ: 0.25,
     halfOx: 'Fe²⁺(ak) → Fe³⁺(ak) + e⁻',
     halfRed: 'Br₂(ak) + 2e⁻ → 2Br⁻(ak)',
     overallEq: '2Fe²⁺(ak) + Br₂(ak) → 2Fe³⁺(ak) + 2Br⁻(ak)',
@@ -56,13 +58,14 @@ const BENCH_APPARATUS: BenchApparatusDef[] = [
   {
     id: 'kmno4',
     label: 'KMnO₄ Berasid',
-    formula: 'MnO₄⁻/H⁺',
+    formula: 'MnO₄⁻ / H⁺',
     role: 'oxidizing',
-    kind: 'bottle',
-    colorHex: '#6b21a8',
-    liquidHex: '#9333ea',
-    benchX: -1.5,
-    benchZ: 0.5,
+    kind: 'dropper-bottle',
+    glassTint: '#e9d5ff',
+    liquidHex: '#7e22ce',
+    liquidOpacity: 0.92,
+    benchX: -1.55,
+    benchZ: 0.35,
     halfOx: 'Fe²⁺(ak) → Fe³⁺(ak) + e⁻',
     halfRed: 'MnO₄⁻(ak) + 8H⁺(ak) + 5e⁻ → Mn²⁺(ak) + 4H₂O(ce)',
     overallEq: 'MnO₄⁻(ak) + 5Fe²⁺(ak) + 8H⁺(ak) → Mn²⁺(ak) + 5Fe³⁺(ak) + 4H₂O(ce)',
@@ -74,11 +77,12 @@ const BENCH_APPARATUS: BenchApparatusDef[] = [
     label: 'Serbuk Zink',
     formula: 'Zn(p)',
     role: 'reducing',
-    kind: 'spatula',
-    colorHex: '#94a3b8',
-    liquidHex: '#cbd5e1',
-    benchX: 1.5,
-    benchZ: 0.5,
+    kind: 'spatula-dish',
+    glassTint: '#e2e8f0',
+    liquidHex: '#94a3b8',
+    liquidOpacity: 1.0,
+    benchX: 1.55,
+    benchZ: 0.35,
     halfOx: 'Zn(p) → Zn²⁺(ak) + 2e⁻',
     halfRed: 'Fe³⁺(ak) + e⁻ → Fe²⁺(ak)',
     overallEq: 'Zn(p) + 2Fe³⁺(ak) → Zn²⁺(ak) + 2Fe²⁺(ak)',
@@ -87,58 +91,141 @@ const BENCH_APPARATUS: BenchApparatusDef[] = [
   },
   {
     id: 'naoh',
-    label: 'Larutan NaOH',
+    label: 'Natrium Hidroksida',
     formula: 'NaOH(ak)',
     role: 'confirm',
-    kind: 'bottle',
-    colorHex: '#0284c7',
-    liquidHex: '#e0f2fe',
-    benchX: 2.5,
-    benchZ: 0.4,
+    kind: 'dropper-bottle',
+    glassTint: '#e0f2fe',
+    liquidHex: '#bae6fd',
+    liquidOpacity: 0.42,
+    benchX: 2.75,
+    benchZ: 0.25,
   },
   {
     id: 'kscn',
-    label: 'Larutan KSCN',
+    label: 'Kalium Tiosianat',
     formula: 'KSCN(ak)',
     role: 'confirm',
-    kind: 'bottle',
-    colorHex: '#be123c',
-    liquidHex: '#ffe4e6',
-    benchX: 3.4,
-    benchZ: 0.2,
+    kind: 'dropper-bottle',
+    glassTint: '#ffe4e6',
+    liquidHex: '#fecdd3',
+    liquidOpacity: 0.42,
+    benchX: 3.9,
+    benchZ: 0.15,
   },
 ];
+
+// Helper: wrap text cleanly inside CanvasTexture so nothing ever clips!
+function drawWrappedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number
+) {
+  const words = text.split(' ');
+  let line = '';
+  let currY = y;
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + ' ';
+    const metrics = ctx.measureText(testLine);
+    if (metrics.width > maxWidth && n > 0) {
+      ctx.fillText(line.trim(), x, currY);
+      line = words[n] + ' ';
+      currY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line.trim()) ctx.fillText(line.trim(), x, currY);
+}
 
 function createLabBoardTexture(
   THREE: any,
   title: string,
-  line1: string,
-  line2: string,
+  equation: string,
+  observation: string,
   bgHex = '#0f172a',
   borderHex = '#38bdf8'
 ) {
   const canvas = document.createElement('canvas');
-  canvas.width = 760;
-  canvas.height = 190;
+  canvas.width = 1024;
+  canvas.height = 280;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 760, 190);
+  ctx.fillRect(0, 0, 1024, 280);
   ctx.strokeStyle = borderHex;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 754, 184);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 1016, 272);
 
   ctx.fillStyle = '#38bdf8';
-  ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+  ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(title, 380, 48);
+  ctx.fillText(title, 512, 54);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 24px monospace';
-  ctx.fillText(line1, 380, 102);
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText(equation, 512, 114);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '500 24px system-ui, -apple-system, sans-serif';
+  drawWrappedText(ctx, observation, 512, 174, 920, 34);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createStandingPlaqueTexture(
+  THREE: any,
+  formula: string,
+  label: string,
+  accentHex: string
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 360;
+  canvas.height = 140;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 360, 140);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 352, 132);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 42px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(formula, 180, 56);
 
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '500 20px system-ui, -apple-system, sans-serif';
-  ctx.fillText(line2.slice(0, 68), 380, 152);
+  ctx.font = '600 26px system-ui, -apple-system, sans-serif';
+  ctx.fillText(label, 180, 106);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createBottlePaperLabelTexture(THREE: any, formula: string, name: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 122);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 38px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(formula, 128, 56);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.fillText(name, 128, 98);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
@@ -180,11 +267,10 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const vrBoardMeshRef = useRef<any>(null);
   const threeModRef = useRef<any>(null);
 
-  // Orbit & Drag state
   const orbitRef = useRef<{ theta: number; phi: number; radius: number }>({
     theta: 0.0,
-    phi: 1.15,
-    radius: 7.2,
+    phi: 1.12,
+    radius: 7.4,
   });
   const isOrbitingRef = useRef<boolean>(false);
   const draggedApparatusRef = useRef<{
@@ -206,7 +292,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     currentIonRef.current = currentIon;
   }, [currentIon]);
 
-  // Check WebXR support
   useEffect(() => {
     if (!isOpen) return;
     const navAny = navigator as any;
@@ -218,7 +303,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
-  // Execute chemical reaction when an apparatus is poured over the test tube
   const triggerPourReaction = useCallback((appId: string) => {
     const def = BENCH_APPARATUS.find((a) => a.id === appId);
     if (!def) return;
@@ -234,7 +318,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         setCurrentIon('Fe3+');
         setConfirmState('none');
         setLastReaction({
-          title: `Pengoksidaan: Fe²⁺ → Fe³⁺ menggunakan ${def.label}`,
+          title: `Pengoksidaan: Fe²⁺ → Fe³⁺ (${def.label})`,
           halfOx: def.halfOx!,
           halfRed: def.halfRed!,
           overallEq: def.overallEq!,
@@ -248,7 +332,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           halfOx: '—',
           halfRed: '—',
           overallEq: 'Ion sudah berada dalam keadaan Fe³⁺',
-          observation: 'Larutan kekal berwarna perang. Gunakan Agen Penurunan (Serbuk Zink) untuk menukar Fe³⁺ → Fe²⁺.',
+          observation: 'Larutan kekal perang. Gunakan Serbuk Zink (Zn) untuk menurunkan Fe³⁺ → Fe²⁺.',
           explanation: 'Agen pengoksidaan tidak boleh mengoksidakan lagi ion Fe³⁺.',
         });
       }
@@ -257,7 +341,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         setCurrentIon('Fe2+');
         setConfirmState('none');
         setLastReaction({
-          title: `Penurunan: Fe³⁺ → Fe²⁺ menggunakan ${def.label}`,
+          title: `Penurunan: Fe³⁺ → Fe²⁺ (${def.label})`,
           halfOx: def.halfOx!,
           halfRed: def.halfRed!,
           overallEq: def.overallEq!,
@@ -271,7 +355,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           halfOx: '—',
           halfRed: '—',
           overallEq: 'Ion sudah berada dalam keadaan Fe²⁺',
-          observation: 'Larutan kekal hijau muda. Gunakan Agen Pengoksidaan (Br₂ atau KMnO₄) untuk menukar Fe²⁺ → Fe³⁺.',
+          observation: 'Larutan kekal hijau muda. Gunakan Air Bromin atau KMnO₄ untuk mengoksidakan Fe²⁺ → Fe³⁺.',
           explanation: 'Serbuk zink tidak menurunkan Fe²⁺ dalam eksperimen penukaran ion ferum ini.',
         });
       }
@@ -323,7 +407,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   }, []);
 
-  // Update 3D liquid & precipitate colors whenever ion or confirmatory test changes
   useEffect(() => {
     const liq = tubeLiquidMeshRef.current;
     const prec = precipitateMeshRef.current;
@@ -332,11 +415,11 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
     if (confirmState === 'kscn-fe3') {
       liq.material.color.set('#b91c1c');
-      liq.material.opacity = 0.88;
+      liq.material.opacity = 0.90;
       prec.visible = false;
     } else if (currentIon === 'Fe2+') {
       liq.material.color.set('#4ade80');
-      liq.material.opacity = 0.68;
+      liq.material.opacity = 0.70;
       if (confirmState === 'naoh-fe2') {
         prec.material.color.set('#15803d');
         prec.visible = true;
@@ -345,7 +428,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       }
     } else {
       liq.material.color.set('#d97706');
-      liq.material.opacity = 0.78;
+      liq.material.opacity = 0.80;
       if (confirmState === 'naoh-fe3') {
         prec.material.color.set('#7c2d12');
         prec.visible = true;
@@ -354,7 +437,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       }
     }
 
-    // Update VR floating board
     const board = vrBoardMeshRef.current;
     if (board) {
       const oldMat = board.material;
@@ -363,16 +445,17 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         (currentIon === 'Fe2+'
           ? 'Tabung Uji: Larutan Ion Fe²⁺ (Hijau Muda)'
           : 'Tabung Uji: Larutan Ion Fe³⁺ (Perang)');
-      const line1 = lastReaction?.overallEq || 'Angkat botol/spatula & bawa ke mulut tabung uji untuk tuang';
-      const line2 = lastReaction?.observation || 'Guna Br₂/KMnO₄ untuk Fe²⁺→Fe³⁺ atau Zn untuk Fe³⁺→Fe²⁺';
-      const tex = createLabBoardTexture(THREE, title, line1, line2);
+      const eq = lastReaction?.overallEq || 'Seret botol reagen / spatula ke mulut tabung uji untuk tuang';
+      const obs =
+        lastReaction?.observation ||
+        'Gunakan Br₂(ak) atau KMnO₄ berasid untuk Fe²⁺→Fe³⁺, atau Serbuk Zn(p) untuk Fe³⁺→Fe²⁺.';
+      const tex = createLabBoardTexture(THREE, title, eq, obs);
       board.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
       if (oldMat?.map) oldMat.map.dispose();
       if (oldMat) oldMat.dispose();
     }
   }, [currentIon, confirmState, lastReaction]);
 
-  // Initialize Three.js + WebXR Interactive Lab Bench
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
@@ -387,13 +470,13 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       threeModRef.current = THREE;
 
       const width = container.clientWidth || 640;
-      const height = container.clientHeight || 430;
+      const height = container.clientHeight || 440;
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color('#020617');
       sceneRef.current = scene;
 
-      const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 100);
+      const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
       cameraRef.current = camera;
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -404,76 +487,124 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
-      // Lighting
-      scene.add(new THREE.AmbientLight('#e2e8f0', 0.95));
-      const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
-      keyLight.position.set(4, 8, 6);
+      // Studio Lab Lighting for realistic glass specular highlights
+      scene.add(new THREE.AmbientLight('#f1f5f9', 0.95));
+      const keyLight = new THREE.DirectionalLight('#ffffff', 1.6);
+      keyLight.position.set(5, 9, 7);
       scene.add(keyLight);
-      const rimLight = new THREE.DirectionalLight('#38bdf8', 0.7);
-      rimLight.position.set(-5, 3, -5);
-      scene.add(rimLight);
+      const fillLight = new THREE.DirectionalLight('#38bdf8', 0.85);
+      fillLight.position.set(-6, 4, 4);
+      scene.add(fillLight);
+      const backLight = new THREE.DirectionalLight('#f8fafc', 0.7);
+      backLight.position.set(0, 5, -6);
+      scene.add(backLight);
 
-      // Bench Group (centered at y = 0 on desktop, y = 0.85, z = -1.6 in WebXR VR)
       const benchGroup = new THREE.Group();
       scene.add(benchGroup);
       benchGroupRef.current = benchGroup;
 
-      // Lab Table Surface
-      const tableMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(8.5, 0.25, 3.2),
-        new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6, metalness: 0.2 })
+      // Epoxy Lab Bench + Steel Rim
+      const tableTop = new THREE.Mesh(
+        new THREE.BoxGeometry(9.6, 0.24, 3.6),
+        new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.2 })
       );
-      tableMesh.position.set(0, -1.15, 0);
-      benchGroup.add(tableMesh);
+      tableTop.position.set(0, -1.25, 0);
+      benchGroup.add(tableTop);
 
-      // Test Tube Stand + Main Test Tube at center (0, 0, 0)
-      const standBase = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.14, 0.9),
-        new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5 })
+      const tableEdge = new THREE.Mesh(
+        new THREE.BoxGeometry(9.66, 0.08, 3.66),
+        new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.35, metalness: 0.5 })
       );
-      standBase.position.set(0, -0.96, 0);
-      benchGroup.add(standBase);
+      tableEdge.position.set(0, -1.12, 0);
+      benchGroup.add(tableEdge);
 
+      // Realistic Wooden/Steel Test Tube Rack at Center
+      const rackMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.55 });
+      const rackBase = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.95), rackMat);
+      rackBase.position.set(0, -1.03, 0);
+      benchGroup.add(rackBase);
+
+      const rackTopPlate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 0.95), rackMat);
+      rackTopPlate.position.set(0, 0.12, 0);
+      benchGroup.add(rackTopPlate);
+
+      const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.15, 12);
+      for (const px of [-0.52, 0.52]) {
+        for (const pz of [-0.34, 0.34]) {
+          const post = new THREE.Mesh(postGeo, rackMat);
+          post.position.set(px, -0.45, pz);
+          benchGroup.add(post);
+        }
+      }
+
+      // Realistic LatheGeometry Borosilicate Test Tube (rounded bottom + flared rim!)
+      const tubeProfile = [
+        new THREE.Vector2(0.0, -0.92),
+        new THREE.Vector2(0.14, -0.89),
+        new THREE.Vector2(0.26, -0.80),
+        new THREE.Vector2(0.30, -0.65),
+        new THREE.Vector2(0.30, 1.05),
+        new THREE.Vector2(0.36, 1.12),
+        new THREE.Vector2(0.33, 1.13),
+        new THREE.Vector2(0.27, 1.05),
+      ];
       const tubeGlass = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.32, 2.1, 32, 1, true),
+        new THREE.LatheGeometry(tubeProfile, 36),
         new THREE.MeshPhysicalMaterial({
           color: '#e0f2fe',
           transparent: true,
-          opacity: 0.28,
-          roughness: 0.1,
+          opacity: 0.30,
+          roughness: 0.08,
+          metalness: 0.05,
+          clearcoat: 1.0,
           side: THREE.DoubleSide,
         })
       );
-      tubeGlass.position.set(0, 0.12, 0);
+      tubeGlass.position.set(0, 0, 0);
       benchGroup.add(tubeGlass);
 
-      // Tube Liquid
+      // Liquid inside Test Tube (LatheGeometry matching rounded bottom!)
+      const liqProfile = [
+        new THREE.Vector2(0.0, -0.88),
+        new THREE.Vector2(0.13, -0.85),
+        new THREE.Vector2(0.24, -0.77),
+        new THREE.Vector2(0.275, -0.64),
+        new THREE.Vector2(0.275, 0.35),
+        new THREE.Vector2(0.0, 0.35),
+      ];
       const tubeLiquid = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.29, 0.29, 1.25, 32),
-        new THREE.MeshStandardMaterial({
+        new THREE.LatheGeometry(liqProfile, 32),
+        new THREE.MeshPhysicalMaterial({
           color: '#4ade80',
           transparent: true,
-          opacity: 0.68,
-          roughness: 0.2,
+          opacity: 0.72,
+          roughness: 0.15,
+          clearcoat: 0.6,
         })
       );
-      tubeLiquid.position.set(0, -0.25, 0);
       benchGroup.add(tubeLiquid);
       tubeLiquidMeshRef.current = tubeLiquid;
 
-      // Precipitate Layer at bottom of test tube
+      // Precipitate Layer matching rounded bottom
+      const precProfile = [
+        new THREE.Vector2(0.0, -0.88),
+        new THREE.Vector2(0.13, -0.85),
+        new THREE.Vector2(0.24, -0.77),
+        new THREE.Vector2(0.27, -0.64),
+        new THREE.Vector2(0.27, -0.52),
+        new THREE.Vector2(0.0, -0.52),
+      ];
       const precipitate = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.28, 0.28, 0.26, 24),
+        new THREE.LatheGeometry(precProfile, 28),
         new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.85 })
       );
-      precipitate.position.set(0, -0.74, 0);
       precipitate.visible = false;
       benchGroup.add(precipitate);
       precipitateMeshRef.current = precipitate;
 
       // Pour Target Ring above Test Tube mouth
       const pourRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.38, 0.48, 32),
+        new THREE.RingGeometry(0.40, 0.52, 32),
         new THREE.MeshBasicMaterial({
           color: '#22d3ee',
           side: THREE.DoubleSide,
@@ -482,11 +613,11 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         })
       );
       pourRing.rotation.x = Math.PI / 2;
-      pourRing.position.set(0, 1.35, 0);
+      pourRing.position.set(0, 1.38, 0);
       benchGroup.add(pourRing);
       pourZoneRingRef.current = pourRing;
 
-      // Animated Falling Droplets Group
+      // Animated Falling Droplets
       const dropGroup = new THREE.Group();
       dropGroup.visible = false;
       benchGroup.add(dropGroup);
@@ -500,95 +631,164 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         dropGroup.add(drop);
       }
 
-      // Build 5 Interactive 3D Apparatus (Bottles & Spatula)
+      // Build Realistic 3D Glass Dropper Bottles & Watch-Glass/Spatula + Standing Plaques
       apparatusMeshesRef.current.clear();
+      const bottleProfile = [
+        new THREE.Vector2(0.0, -0.45),
+        new THREE.Vector2(0.32, -0.45),
+        new THREE.Vector2(0.34, -0.40),
+        new THREE.Vector2(0.34, 0.12),
+        new THREE.Vector2(0.26, 0.28),
+        new THREE.Vector2(0.13, 0.36),
+        new THREE.Vector2(0.13, 0.52),
+        new THREE.Vector2(0.16, 0.54),
+      ];
+
       for (const item of BENCH_APPARATUS) {
         const itemGroup = new THREE.Group();
-        itemGroup.position.set(item.benchX, -0.65, item.benchZ);
-        itemGroup.userData = { apparatusId: item.id, homeX: item.benchX, homeY: -0.65, homeZ: item.benchZ };
+        itemGroup.position.set(item.benchX, -0.62, item.benchZ);
+        itemGroup.userData = {
+          apparatusId: item.id,
+          homeX: item.benchX,
+          homeY: -0.62,
+          homeZ: item.benchZ,
+        };
 
-        if (item.kind === 'bottle') {
-          const body = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.26, 0.28, 0.72, 24),
-            new THREE.MeshStandardMaterial({ color: item.colorHex, roughness: 0.3 })
+        if (item.kind === 'dropper-bottle') {
+          // Outer Glass Bottle
+          const glassMesh = new THREE.Mesh(
+            new THREE.LatheGeometry(bottleProfile, 28),
+            new THREE.MeshPhysicalMaterial({
+              color: item.glassTint,
+              transparent: true,
+              opacity: 0.38,
+              roughness: 0.08,
+              clearcoat: 1.0,
+              side: THREE.DoubleSide,
+            })
           );
-          body.userData = { apparatusId: item.id };
-          itemGroup.add(body);
+          glassMesh.userData = { apparatusId: item.id };
+          itemGroup.add(glassMesh);
 
-          const neck = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.10, 0.13, 0.26, 16),
-            new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.2 })
+          // Inner Reagent Liquid
+          const innerLiq = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.30, 0.30, 0.48, 24),
+            new THREE.MeshStandardMaterial({
+              color: item.liquidHex,
+              transparent: true,
+              opacity: item.liquidOpacity,
+              roughness: 0.2,
+            })
           );
-          neck.position.y = 0.48;
-          neck.userData = { apparatusId: item.id };
-          itemGroup.add(neck);
+          innerLiq.position.y = -0.17;
+          innerLiq.userData = { apparatusId: item.id };
+          itemGroup.add(innerLiq);
+
+          // Screw Cap + Rubber Dropper Bulb on top
+          const cap = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.15, 0.15, 0.16, 20),
+            new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.4 })
+          );
+          cap.position.y = 0.56;
+          cap.userData = { apparatusId: item.id };
+          itemGroup.add(cap);
+
+          const bulb = new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.08, 0.14, 8, 16),
+            new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.65 })
+          );
+          bulb.position.y = 0.72;
+          bulb.userData = { apparatusId: item.id };
+          itemGroup.add(bulb);
+
+          // Curved Paper Label wrapped on front of bottle
+          const paperTex = createBottlePaperLabelTexture(THREE, item.formula, item.label);
+          const labelArc = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.348, 0.348, 0.30, 24, 1, true, -Math.PI * 0.4, Math.PI * 0.8),
+            new THREE.MeshBasicMaterial({ map: paperTex, side: THREE.DoubleSide })
+          );
+          labelArc.position.y = -0.14;
+          labelArc.userData = { apparatusId: item.id };
+          itemGroup.add(labelArc);
         } else {
-          // Spatula with metal powder heap
-          const handle = new THREE.Mesh(
-            new THREE.BoxGeometry(0.14, 0.75, 0.06),
-            new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.6, roughness: 0.3 })
+          // Watch Glass + Zinc Powder Heap + Stainless Steel Lab Spatula
+          const dishProfile = [
+            new THREE.Vector2(0.0, -0.45),
+            new THREE.Vector2(0.25, -0.42),
+            new THREE.Vector2(0.45, -0.34),
+          ];
+          const watchGlass = new THREE.Mesh(
+            new THREE.LatheGeometry(dishProfile, 28),
+            new THREE.MeshPhysicalMaterial({
+              color: '#e0f2fe',
+              transparent: true,
+              opacity: 0.45,
+              roughness: 0.1,
+              clearcoat: 1.0,
+              side: THREE.DoubleSide,
+            })
           );
-          handle.rotation.z = -0.35;
-          handle.userData = { apparatusId: item.id };
-          itemGroup.add(handle);
+          watchGlass.userData = { apparatusId: item.id };
+          itemGroup.add(watchGlass);
 
-          const powder = new THREE.Mesh(
-            new THREE.SphereGeometry(0.18, 16, 12),
-            new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.9 })
+          const powderMound = new THREE.Mesh(
+            new THREE.ConeGeometry(0.24, 0.18, 20),
+            new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85, metalness: 0.35 })
           );
-          powder.scale.set(1.2, 0.65, 1);
-          powder.position.set(-0.18, 0.35, 0);
-          powder.userData = { apparatusId: item.id };
-          itemGroup.add(powder);
+          powderMound.position.y = -0.34;
+          powderMound.userData = { apparatusId: item.id };
+          itemGroup.add(powderMound);
+
+          // Stainless steel spatula resting at angle
+          const spatHandle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.032, 0.032, 0.85, 12),
+            new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.85, roughness: 0.2 })
+          );
+          spatHandle.position.set(0.18, -0.10, 0.06);
+          spatHandle.rotation.z = -0.55;
+          spatHandle.userData = { apparatusId: item.id };
+          itemGroup.add(spatHandle);
+
+          const spatSpoon = new THREE.Mesh(
+            new THREE.BoxGeometry(0.16, 0.025, 0.24),
+            new THREE.MeshStandardMaterial({ color: '#f1f5f9', metalness: 0.85, roughness: 0.2 })
+          );
+          spatSpoon.position.set(-0.08, -0.34, 0.06);
+          spatSpoon.rotation.z = -0.55;
+          spatSpoon.userData = { apparatusId: item.id };
+          itemGroup.add(spatSpoon);
         }
-
-        // Crisp floating label on bottle/spatula
-        const lblCanvas = document.createElement('canvas');
-        lblCanvas.width = 256;
-        lblCanvas.height = 96;
-        const lctx = lblCanvas.getContext('2d')!;
-        lctx.fillStyle = '#0f172a';
-        lctx.fillRect(0, 0, 256, 96);
-        lctx.strokeStyle = item.liquidHex;
-        lctx.lineWidth = 6;
-        lctx.strokeRect(3, 3, 250, 90);
-        lctx.fillStyle = '#ffffff';
-        lctx.font = 'bold 34px system-ui, sans-serif';
-        lctx.textAlign = 'center';
-        lctx.fillText(item.formula, 128, 44);
-        lctx.fillStyle = '#cbd5e1';
-        lctx.font = '600 22px system-ui, sans-serif';
-        lctx.fillText(item.label, 128, 78);
-
-        const lblTex = new THREE.CanvasTexture(lblCanvas);
-        const lblPlane = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.82, 0.30),
-          new THREE.MeshBasicMaterial({ map: lblTex, side: THREE.DoubleSide })
-        );
-        lblPlane.position.set(0, -0.45, 0.35);
-        lblPlane.userData = { apparatusId: item.id };
-        itemGroup.add(lblPlane);
 
         benchGroup.add(itemGroup);
         apparatusMeshesRef.current.set(item.id, itemGroup);
+
+        // Standing Name Plaque on the bench right in front of each apparatus (never sinks!)
+        const plaqueTex = createStandingPlaqueTexture(THREE, item.formula, item.label, item.liquidHex);
+        const plaque = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.05, 0.40),
+          new THREE.MeshBasicMaterial({ map: plaqueTex, side: THREE.DoubleSide })
+        );
+        plaque.position.set(item.benchX, -0.92, item.benchZ + 0.68);
+        plaque.rotation.x = -0.35;
+        benchGroup.add(plaque);
       }
 
-      // Floating VR Info Board behind the Test Tube
+      // Large, Crisp Lab Info Board behind Test Tube
       const boardTex = createLabBoardTexture(
         THREE,
         'Tabung Uji: Larutan Ion Fe²⁺ (Hijau Muda)',
-        'Angkat botol/spatula & bawa ke mulut tabung uji untuk tuang',
-        'Guna Br₂/KMnO₄ untuk Fe²⁺→Fe³⁺ atau Zn untuk Fe³⁺→Fe²⁺'
+        'Seret botol reagen / spatula ke mulut tabung uji untuk tuang',
+        'Gunakan Br₂(ak) atau KMnO₄ berasid untuk Fe²⁺→Fe³⁺, atau Serbuk Zn(p) untuk Fe³⁺→Fe²⁺.'
       );
       const vrBoard = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.8, 0.95),
+        new THREE.PlaneGeometry(4.6, 1.25),
         new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide })
       );
-      vrBoard.position.set(0, 2.15, -0.8);
+      vrBoard.position.set(0, 2.25, -0.85);
       benchGroup.add(vrBoard);
       vrBoardMeshRef.current = vrBoard;
 
-      // Setup WebXR Controllers + Bare-Hand Tracking for Any Headset
+      // Setup WebXR Controllers + Bare-Hand Tracking
       const raycaster = new THREE.Raycaster();
       const tempMatrix = new THREE.Matrix4();
       const handModelFactory = new XRHandModelFactory();
@@ -649,7 +849,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         controller.addEventListener('selectend', releaseController);
         controller.addEventListener('squeezeend', releaseController);
 
-        // Bare-Hand Tracking
         const hand = renderer.xr.getHand(i);
         hand.add(handModelFactory.createHandModel(hand, 'spheres'));
         scene.add(hand);
@@ -696,7 +895,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const handleResize = () => {
         if (!container || !rendererRef.current || !cameraRef.current) return;
         const w = container.clientWidth || 640;
-        const h = container.clientHeight || 430;
+        const h = container.clientHeight || 440;
         cameraRef.current.aspect = w / h;
         cameraRef.current.updateProjectionMatrix();
         rendererRef.current.setSize(w, h);
@@ -709,13 +908,12 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
         if (inXR) {
           benchGroup.position.set(0, 1.05, -1.65);
-          benchGroup.scale.setScalar(0.48);
+          benchGroup.scale.setScalar(0.46);
         } else {
           benchGroup.position.set(0, 0, 0);
           benchGroup.scale.setScalar(1);
         }
 
-        // Update dragged apparatus in WebXR
         if (draggedApparatusRef.current && draggedApparatusRef.current.inputSource) {
           const { id, group, inputSource, distance } = draggedApparatusRef.current;
           const worldTarget = new THREE.Vector3();
@@ -730,8 +928,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           benchGroup.worldToLocal(worldTarget);
           group.position.copy(worldTarget);
 
-          // Check if over test tube mouth (x ~ 0, z ~ 0, y > 0.6)
-          const overMouth = Math.hypot(group.position.x, group.position.z) < 0.75 && group.position.y > 0.5;
+          const overMouth = Math.hypot(group.position.x, group.position.z) < 0.78 && group.position.y > 0.55;
           group.rotation.z = overMouth ? (group.position.x >= 0 ? 0.65 : -0.65) : 0;
           if (pourZoneRingRef.current) {
             pourZoneRingRef.current.material.opacity = overMouth ? 0.95 : 0.4;
@@ -740,11 +937,10 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
             pourTriggeredRef.current = true;
             triggerPourReaction(id);
           }
-        } else if (pourZoneRingRef.current) {
-          pourZoneRingRef.current.material.opacity = draggedApparatusRef.current ? 0.45 : 0.0;
+        } else if (pourZoneRingRef.current && !draggedApparatusRef.current) {
+          pourZoneRingRef.current.material.opacity = 0.0;
         }
 
-        // Animate droplets when pouring
         if (dropletGroupRef.current) {
           const t = (timeMs * 0.004) % 1;
           dropletGroupRef.current.children.forEach((d: any, idx: number) => {
@@ -758,12 +954,12 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
           camera.position.y = radius * Math.cos(phi);
           camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
-          camera.lookAt(0, 0.2, 0);
+          camera.lookAt(0, 0.25, 0);
         }
 
         if (vrStereoRef.current && !inXR) {
           const w = renderer.domElement.clientWidth || 640;
-          const h = renderer.domElement.clientHeight || 430;
+          const h = renderer.domElement.clientHeight || 440;
           renderer.setScissorTest(true);
           const eyeOffset = 0.12;
           const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -805,7 +1001,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     };
   }, [isOpen, triggerPourReaction]);
 
-  // Toggle droplet visibility
   useEffect(() => {
     if (dropletGroupRef.current) {
       dropletGroupRef.current.visible = Boolean(pouringApparatusId);
@@ -836,7 +1031,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   };
 
-  // Desktop / iPad 3D Mouse/Pointer Drag & Drop for Apparatus
   const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const THREE = threeModRef.current;
     const camera = cameraRef.current;
@@ -892,12 +1086,12 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
       const { id, group } = draggedApparatusRef.current;
       group.position.set(
-        Math.max(-3.6, Math.min(3.6, targetPt.x)),
+        Math.max(-4.2, Math.min(4.2, targetPt.x)),
         Math.max(-0.5, Math.min(2.1, targetPt.y)),
         0
       );
 
-      const overMouth = Math.hypot(group.position.x, group.position.z) < 0.72 && group.position.y > 0.65;
+      const overMouth = Math.hypot(group.position.x, group.position.z) < 0.78 && group.position.y > 0.65;
       group.rotation.z = overMouth ? (group.position.x >= 0 ? 0.65 : -0.65) : 0;
       if (pourZoneRingRef.current) {
         pourZoneRingRef.current.material.opacity = overMouth ? 0.95 : 0.4;
@@ -914,7 +1108,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const dy = e.clientY - lastPtrRef.current.y;
       lastPtrRef.current = { x: e.clientX, y: e.clientY };
       orbitRef.current.theta -= dx * 0.008;
-      orbitRef.current.phi = Math.max(0.35, Math.min(1.5, orbitRef.current.phi - dy * 0.006));
+      orbitRef.current.phi = Math.max(0.35, Math.min(1.48, orbitRef.current.phi - dy * 0.006));
     }
   };
 
@@ -954,11 +1148,11 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   Makmal Maya 3D & VR: Penukaran Ion Fe²⁺ ↔ Fe³⁺
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                  ANGKAT & TUANG RADAS
+                  RADAS KACA 3D SEBENAR
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Angkat botol reagen / spatula di atas meja 3D dan bawa ke mulut tabung uji untuk menuang
+                Angkat botol penitis kaca / spatula di atas meja 3D dan bawa ke mulut tabung uji untuk menuang
               </p>
             </div>
           </div>
@@ -1049,7 +1243,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   <button
                     type="button"
                     onClick={() => {
-                      orbitRef.current = { theta: 0, phi: 1.15, radius: 7.2 };
+                      orbitRef.current = { theta: 0, phi: 1.12, radius: 7.4 };
                     }}
                     className="px-2.5 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
                   >
@@ -1079,15 +1273,14 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <span>
                   {hoveredApparatus
                     ? 'Seret ke atas mulut tabung uji untuk menuang!'
-                    : 'Klik & seret botol/spatula ke mulut tabung uji · Seret latar untuk pusing 360°'}
+                    : 'Klik & seret botol penitis / spatula ke mulut tabung uji · Seret latar untuk pusing 360°'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* RIGHT 4 COLS: Quick Actions & Live Equations */}
+          {/* RIGHT 4 COLS */}
           <div className="lg:col-span-4 flex flex-col gap-3">
-            {/* Quick Apparatus Actions */}
             <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
                 <Box className="w-3.5 h-3.5" />
@@ -1121,7 +1314,6 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
             </div>
 
-            {/* Reaction Equations & Observations */}
             <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 text-xs">
               {lastReaction ? (
                 <>
@@ -1145,7 +1337,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <div className="flex items-start gap-2 text-slate-300">
                   <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
                   <span>
-                    Angkat mana-mana botol atau spatula di atas meja 3D dan tuang ke dalam tabung uji untuk melihat tindak balas redoks dan ujian pengesahan.
+                    Angkat mana-mana botol penitis kaca atau spatula di atas meja 3D dan tuang ke dalam tabung uji untuk melihat tindak balas redoks dan ujian pengesahan.
                   </span>
                 </div>
               )}
