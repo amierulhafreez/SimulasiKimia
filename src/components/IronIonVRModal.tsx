@@ -232,6 +232,182 @@ function createBottlePaperLabelTexture(THREE: any, formula: string, name: string
   return tex;
 }
 
+// Build a full 3D School Chemistry Laboratory Room around the bench
+function buildChemistryLabEnvironment(THREE: any, scene: any) {
+  const roomGroup = new THREE.Group();
+
+  // Tiled Lab Floor Texture
+  const floorCanvas = document.createElement('canvas');
+  floorCanvas.width = 512;
+  floorCanvas.height = 512;
+  const fctx = floorCanvas.getContext('2d')!;
+  fctx.fillStyle = '#cbd5e1';
+  fctx.fillRect(0, 0, 512, 512);
+  fctx.strokeStyle = '#94a3b8';
+  fctx.lineWidth = 4;
+  for (let i = 0; i <= 512; i += 64) {
+    fctx.beginPath();
+    fctx.moveTo(i, 0);
+    fctx.lineTo(i, 512);
+    fctx.stroke();
+    fctx.beginPath();
+    fctx.moveTo(0, i);
+    fctx.lineTo(512, i);
+    fctx.stroke();
+  }
+  const floorTex = new THREE.CanvasTexture(floorCanvas);
+  floorTex.wrapS = THREE.RepeatWrapping;
+  floorTex.wrapT = THREE.RepeatWrapping;
+  floorTex.repeat.set(6, 6);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.7 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -3.4;
+  roomGroup.add(floor);
+
+  // Lab Walls (Clean light slate-blue school lab walls)
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#dbe4ee', roughness: 0.85 });
+  const wainscotMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.75 });
+
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(24, 11), wallMat);
+  backWall.position.set(0, 2.0, -7.2);
+  roomGroup.add(backWall);
+
+  const backTrim = new THREE.Mesh(new THREE.BoxGeometry(24, 2.2, 0.08), wainscotMat);
+  backTrim.position.set(0, -2.3, -7.16);
+  roomGroup.add(backTrim);
+
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 11), wallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-9.5, 2.0, 0);
+  roomGroup.add(leftWall);
+
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(20, 11), wallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(9.5, 2.0, 0);
+  roomGroup.add(rightWall);
+
+  // Ceiling & Glowing Fluorescent Lab Lights
+  const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(24, 24),
+    new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.9 })
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = 7.2;
+  roomGroup.add(ceiling);
+
+  for (const lx of [-3.5, 3.5]) {
+    const lightFixture = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.12, 0.8),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    );
+    lightFixture.position.set(lx, 7.1, -1.5);
+    roomGroup.add(lightFixture);
+  }
+
+  // Lab Windows on Left & Right Walls (Daylight vibe)
+  const winGlassMat = new THREE.MeshBasicMaterial({ color: '#bae6fd' });
+  const winFrameMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.4 });
+  for (const side of [-1, 1]) {
+    const wx = side * 9.42;
+    const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 5.4), winFrameMat);
+    winFrame.position.set(wx, 2.2, -1.5);
+    roomGroup.add(winFrame);
+
+    const winPane = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.9, 5.1), winGlassMat);
+    winPane.position.set(wx, 2.2, -1.5);
+    roomGroup.add(winPane);
+  }
+
+  // Periodic Table Poster on Back Wall (Left)
+  const ptCanvas = document.createElement('canvas');
+  ptCanvas.width = 512;
+  ptCanvas.height = 280;
+  const pctx = ptCanvas.getContext('2d')!;
+  pctx.fillStyle = '#ffffff';
+  pctx.fillRect(0, 0, 512, 280);
+  pctx.strokeStyle = '#1e293b';
+  pctx.lineWidth = 8;
+  pctx.strokeRect(4, 4, 504, 272);
+  pctx.fillStyle = '#0f172a';
+  pctx.font = 'bold 24px system-ui, sans-serif';
+  pctx.textAlign = 'center';
+  pctx.fillText('JADUAL BERKALA UNSUR KSSM', 256, 36);
+  const colsColors = ['#f87171', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#818cf8', '#c084fc'];
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 14; c++) {
+      if (r === 0 && c > 0 && c < 13) continue;
+      if (r === 1 && c > 1 && c < 8) continue;
+      pctx.fillStyle = colsColors[(c + r) % colsColors.length];
+      pctx.fillRect(26 + c * 33, 56 + r * 38, 29, 34);
+    }
+  }
+  const ptPoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 2.3),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(ptCanvas) })
+  );
+  ptPoster.position.set(-4.5, 2.4, -7.1);
+  roomGroup.add(ptPoster);
+
+  // Lab Safety Poster on Back Wall (Right)
+  const safeCanvas = document.createElement('canvas');
+  safeCanvas.width = 360;
+  safeCanvas.height = 260;
+  const sctx = safeCanvas.getContext('2d')!;
+  sctx.fillStyle = '#fef3c7';
+  sctx.fillRect(0, 0, 360, 260);
+  sctx.strokeStyle = '#d97706';
+  sctx.lineWidth = 10;
+  sctx.strokeRect(5, 5, 350, 250);
+  sctx.fillStyle = '#92400e';
+  sctx.font = 'bold 26px system-ui, sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('KESELAMATAN MAKMAL', 180, 52);
+  sctx.fillStyle = '#1e293b';
+  sctx.font = '600 20px system-ui, sans-serif';
+  sctx.fillText('• Pakai gogel keselamatan', 180, 110);
+  sctx.fillText('• Kendalikan radas kaca', 180, 150);
+  sctx.fillText('  dengan cermat', 180, 180);
+  sctx.fillText('• Cuci tangan selepas amali', 180, 222);
+
+  const safePoster = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.0, 2.1),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(safeCanvas) })
+  );
+  safePoster.position.set(4.8, 2.4, -7.1);
+  roomGroup.add(safePoster);
+
+  // Back Wall Reagent Shelf with Decorative Amber Bottles & Flasks
+  const shelf = new THREE.Mesh(
+    new THREE.BoxGeometry(10.5, 0.16, 0.9),
+    new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5 })
+  );
+  shelf.position.set(0, -0.35, -6.7);
+  roomGroup.add(shelf);
+
+  const decoColors = ['#b45309', '#0ea5e9', '#10b981', '#a855f7', '#eab308', '#ef4444'];
+  for (let i = 0; i < 6; i++) {
+    const bx = -4.2 + i * 1.65;
+    const decoFlask = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.30, 0.68, 16),
+      new THREE.MeshPhysicalMaterial({
+        color: decoColors[i],
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.15,
+      })
+    );
+    decoFlask.position.set(bx, 0.08, -6.7);
+    roomGroup.add(decoFlask);
+  }
+
+  scene.add(roomGroup);
+  return roomGroup;
+}
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
@@ -473,8 +649,9 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const height = container.clientHeight || 440;
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color('#020617');
+      scene.background = new THREE.Color('#dbe4ee');
       sceneRef.current = scene;
+      buildChemistryLabEnvironment(THREE, scene);
 
       const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
       cameraRef.current = camera;
