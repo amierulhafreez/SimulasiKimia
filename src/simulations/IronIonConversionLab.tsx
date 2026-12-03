@@ -10,8 +10,10 @@ import {
   RotateCcw,
   Sparkles,
   X,
+  Glasses,
 } from 'lucide-react';
 import { analytics } from '../services/analytics';
+import { IronIonVRModal } from '../components/IronIonVRModal';
 
 type IonState = 'Fe2+' | 'Fe3+';
 type ReagentKind = 'oxidizing' | 'reducing';
@@ -919,6 +921,7 @@ export const IronIonConversionLab: React.FC = () => {
   const [cycleCount, setCycleCount] = useState(0);
   const [misconceptionMsg, setMisconceptionMsg] = useState<string | null>(null);
   const [isMagnifierExpanded, setIsMagnifierExpanded] = useState(false);
+  const [showVRModal, setShowVRModal] = useState(false);
 
   // Confirmatory tube states (reset whenever main solution ion changes)
   const [testedTubes, setTestedTubes] = useState<Record<ConfirmatoryId, IonState | null>>({
@@ -1083,6 +1086,14 @@ export const IronIonConversionLab: React.FC = () => {
             Kitaran: <span className="text-yellow-300">{cycleCount}</span>
           </span>
 
+          <button
+            type="button"
+            onClick={() => setShowVRModal(true)}
+            className="px-3 py-1 rounded-lg bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+          >
+            <Glasses className="w-3.5 h-3.5" />
+            <span>Explore VR 3D</span>
+          </button>
           <button
             onClick={handleReset}
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
@@ -1542,6 +1553,11 @@ export const IronIonConversionLab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <IronIonVRModal
+        isOpen={showVRModal}
+        onClose={() => setShowVRModal(false)}
+      />
     </div>
   );
 };
