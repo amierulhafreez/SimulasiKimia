@@ -14,7 +14,9 @@ import {
   X,
   ArrowRight,
   Info,
+  Glasses,
 } from 'lucide-react';
+import { BondingVRModal } from '../components/BondingVRModal';
 import {
   ELEMENTS_PALETTE,
   ElementPickDef,
@@ -71,6 +73,7 @@ export const CovalentFormulaLab: React.FC = () => {
   const [diagramTab, setDiagramTab] = useState<DiagramTab>('bond');
   const [exploredKeys, setExploredKeys] = useState<string[]>(['cl-mg']);
   const [completionRecorded, setCompletionRecorded] = useState(false);
+  const [showVRModal, setShowVRModal] = useState(false);
 
   const atomA = useMemo(() => findElement(slotAId), [slotAId]);
   const atomB = useMemo(() => findElement(slotBId), [slotBId]);
@@ -263,6 +266,14 @@ export const CovalentFormulaLab: React.FC = () => {
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Kosongkan
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowVRModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-600 to-cyan-600 hover:from-amber-500 hover:to-cyan-500 text-white text-[11px] font-bold shadow-sm transition cursor-pointer"
+          >
+            <Glasses className="w-3.5 h-3.5" />
+            <span>Explore VR 3D</span>
           </button>
         </div>
       </div>
@@ -868,6 +879,11 @@ export const CovalentFormulaLab: React.FC = () => {
           )}
         </div>
       </div>
+
+      <BondingVRModal
+        isOpen={showVRModal}
+        onClose={() => setShowVRModal(false)}
+      />
     </div>
   );
 };
