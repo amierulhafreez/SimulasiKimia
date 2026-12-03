@@ -90,11 +90,9 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
       {
         id: 'na',
         symbol: 'Na (2.8.1)',
-        x: -1.85,
+        x: -1.75,
         y: 0,
         z: 0,
-        completedX: -1.45,
-        completedY: 0,
         color: '#f59e0b',
         electronColor: '#facc15',
         shellRadii: [0.5, 0.9, 1.32],
@@ -106,17 +104,20 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
       {
         id: 'cl',
         symbol: 'Cl (2.8.7)',
-        x: 1.85,
+        x: 1.75,
         y: 0,
         z: 0,
-        completedX: 1.45,
-        completedY: 0,
         color: '#10b981',
         electronColor: '#38bdf8',
         shellRadii: [0.5, 0.9, 1.32],
         coreElectrons: [2, 8],
-        // 7 valence electrons, leaving left side (angle PI) open for the 8th electron!
-        staticOuterAngles: getOuterAngles(8, [4], 0),
+        // Textbook paired 7 valence electrons: Top pair, Right pair, Bottom pair, and 1 on Left (leaving 1 empty slot on Left!)
+        staticOuterAngles: [
+          Math.PI / 2 - 0.12, Math.PI / 2 + 0.12, // Top pair
+          -0.12, 0.12,                             // Right pair
+          -Math.PI / 2 - 0.12, -Math.PI / 2 + 0.12, // Bottom pair
+          Math.PI - 0.12,                          // Left single (slot at PI + 0.12 is EMPTY!)
+        ],
         ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
     ],
@@ -125,16 +126,16 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
         id: 'e-na-1',
         fromAtomId: 'na',
         electronColor: '#facc15',
-        // Lands EXACTLY on Cl⁻'s 3rd shell left edge: completedX (1.45) - 1.32 = 0.13
-        targetX: 0.13,
-        targetY: 0,
+        // Lands EXACTLY in Cl's empty slot at angle (PI + 0.12) on shell r=1.32 around x=1.75
+        targetX: 1.75 + Math.cos(Math.PI + 0.12) * 1.32,
+        targetY: Math.sin(Math.PI + 0.12) * 1.32,
         targetZ: 0,
         startOffset: [1.32, 0, 0],
       },
     ],
     equationText: 'Na (2.8.1) → Na⁺ (2.8) + e⁻   |   Cl (2.8.7) + e⁻ → Cl⁻ (2.8.8)',
     explanation:
-      'Atom Na (2.8.1) mendermakan 1 elektron valens kepada atom Cl (2.8.7). Ion Na⁺ (2.8) dan Cl⁻ (2.8.8) tertarik oleh daya tarikan elektrostatik.',
+      'Atom Na (2.8.1) mendermakan 1 elektron valens ke ruang kosong pada petala luar atom Cl (2.8.7) untuk membentuk ion Na⁺ dan Cl⁻ (tiada pertindihan petala).',
   },
   mgcl2: {
     key: 'mgcl2',
@@ -146,17 +147,20 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
       {
         id: 'cl1',
         symbol: 'Cl (2.8.7)',
-        x: -2.95,
+        x: -2.85,
         y: 0,
         z: 0,
-        completedX: -2.55,
-        completedY: 0,
         color: '#10b981',
         electronColor: '#38bdf8',
         shellRadii: [0.46, 0.82, 1.2],
         coreElectrons: [2, 8],
-        // 7 valence electrons, leaving right side (angle 0) open
-        staticOuterAngles: getOuterAngles(8, [0], 0),
+        // Paired 7 valence electrons, leaving 1 empty slot on Right (facing Mg)
+        staticOuterAngles: [
+          Math.PI / 2 - 0.12, Math.PI / 2 + 0.12,
+          Math.PI - 0.12, Math.PI + 0.12,
+          -Math.PI / 2 - 0.12, -Math.PI / 2 + 0.12,
+          -0.12, // Right single (slot at +0.12 is EMPTY!)
+        ],
         ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
       {
@@ -165,8 +169,6 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
         x: 0,
         y: 0,
         z: 0,
-        completedX: 0,
-        completedY: 0,
         color: '#f97316',
         electronColor: '#facc15',
         shellRadii: [0.46, 0.82, 1.2],
@@ -178,17 +180,20 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
       {
         id: 'cl2',
         symbol: 'Cl (2.8.7)',
-        x: 2.95,
+        x: 2.85,
         y: 0,
         z: 0,
-        completedX: 2.55,
-        completedY: 0,
         color: '#10b981',
         electronColor: '#38bdf8',
         shellRadii: [0.46, 0.82, 1.2],
         coreElectrons: [2, 8],
-        // 7 valence electrons, leaving left side (angle PI) open
-        staticOuterAngles: getOuterAngles(8, [4], 0),
+        // Paired 7 valence electrons, leaving 1 empty slot on Left (facing Mg)
+        staticOuterAngles: [
+          Math.PI / 2 - 0.12, Math.PI / 2 + 0.12,
+          -0.12, 0.12,
+          -Math.PI / 2 - 0.12, -Math.PI / 2 + 0.12,
+          Math.PI - 0.12, // Left single (slot at PI + 0.12 is EMPTY!)
+        ],
         ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
     ],
@@ -197,9 +202,9 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
         id: 'e-mg-1',
         fromAtomId: 'mg',
         electronColor: '#facc15',
-        // Lands on cl1's right edge: -2.55 + 1.20 = -1.35
-        targetX: -1.35,
-        targetY: 0,
+        // Lands in cl1's empty slot at angle (+0.12) on shell r=1.20 around x=-2.85
+        targetX: -2.85 + Math.cos(0.12) * 1.2,
+        targetY: Math.sin(0.12) * 1.2,
         targetZ: 0,
         startOffset: [-1.2, 0, 0],
       },
@@ -207,16 +212,16 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
         id: 'e-mg-2',
         fromAtomId: 'mg',
         electronColor: '#facc15',
-        // Lands on cl2's left edge: 2.55 - 1.20 = 1.35
-        targetX: 1.35,
-        targetY: 0,
+        // Lands in cl2's empty slot at angle (PI + 0.12) on shell r=1.20 around x=+2.85
+        targetX: 2.85 + Math.cos(Math.PI + 0.12) * 1.2,
+        targetY: Math.sin(Math.PI + 0.12) * 1.2,
         targetZ: 0,
         startOffset: [1.2, 0, 0],
       },
     ],
     equationText: 'Mg (2.8.2) → Mg²⁺ (2.8) + 2e⁻   |   2Cl (2.8.7) + 2e⁻ → 2Cl⁻ (2.8.8)',
     explanation:
-      'Atom Mg (2.8.2) mendermakan 2 elektron valens — 1 kepada setiap atom Cl (2.8.7) — membentuk ion Mg²⁺ dan dua ion Cl⁻.',
+      'Atom Mg (2.8.2) mendermakan 2 elektron valens ke ruang kosong pada setiap atom Cl (2.8.7) membentuk ion Mg²⁺ dan dua ion Cl⁻ tanpa pertindihan petala.',
   },
   ch4: {
     key: 'ch4',
