@@ -17,25 +17,42 @@ const SIM_ID = 'penghasilan-sebatian-kovalen';
 
 type CompoundKey = 'nacl' | 'mgcl2' | 'ch4' | 'co2' | 'n2';
 
+interface StaticElectronSpec {
+  shellIndex: number;
+  angleRad: number;
+  color: string;
+}
+
 interface AtomSpec {
   id: string;
   symbol: string;
   x: number;
   y: number;
   z: number;
+  completedX?: number;
+  completedY?: number;
   color: string;
+  electronColor: string;
   shellRadii: number[];
-  coreElectrons: number[]; // inner shells count
-  valenceCount: number;
+  coreElectrons: number[];
+  /** Explicit static outer-shell electrons (e.g., lone pairs or partner electrons) */
+  staticOuterAngles: number[];
+  /** Hide outermost shell when ion loses all valence electrons (e.g. Na⁺, Mg²⁺) */
+  dropOuterShellOnComplete?: boolean;
   ionChargeLabel?: string;
 }
 
 interface ElectronTask {
   id: string;
   fromAtomId: string;
+  electronColor: string;
+  /** Position in world space when transferred/shared */
   targetX: number;
   targetY: number;
   targetZ: number;
+  /** Optional partner electron already in the shared pair (for covalent bonds) */
+  partnerSharedPos?: [number, number, number];
+  partnerColor?: string;
   startOffset: [number, number, number];
 }
 
@@ -51,6 +68,17 @@ interface BondingScenario {
   explanation: string;
 }
 
+// Helper: evenly spaced angles excluding one or more blocked angles
+function getOuterAngles(total: number, skipIndices: number[] = [], offset = 0): number[] {
+  const res: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if (!skipIndices.includes(i)) {
+      res.push(offset + (i / total) * Math.PI * 2);
+    }
+  }
+  return res;
+}
+
 const SCENARIOS: Record<CompoundKey, BondingScenario> = {
   nacl: {
     key: 'nacl',
@@ -61,42 +89,52 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
     atoms: [
       {
         id: 'na',
-        symbol: 'Na',
-        x: -2.0,
+        symbol: 'Na (2.8.1)',
+        x: -1.85,
         y: 0,
         z: 0,
+        completedX: -1.45,
+        completedY: 0,
         color: '#f59e0b',
-        shellRadii: [0.55, 0.95, 1.38],
+        electronColor: '#facc15',
+        shellRadii: [0.5, 0.9, 1.32],
         coreElectrons: [2, 8],
-        valenceCount: 1,
-        ionChargeLabel: 'Na⁺ (2.8)',
+        staticOuterAngles: [], // 1 valence electron is the draggable task
+        dropOuterShellOnComplete: true,
+        ionChargeLabel: '[Na]⁺ (2.8)',
       },
       {
         id: 'cl',
-        symbol: 'Cl',
-        x: 2.0,
+        symbol: 'Cl (2.8.7)',
+        x: 1.85,
         y: 0,
         z: 0,
+        completedX: 1.45,
+        completedY: 0,
         color: '#10b981',
-        shellRadii: [0.55, 0.95, 1.38],
+        electronColor: '#38bdf8',
+        shellRadii: [0.5, 0.9, 1.32],
         coreElectrons: [2, 8],
-        valenceCount: 7,
-        ionChargeLabel: 'Cl⁻ (2.8.8)',
+        // 7 valence electrons, leaving left side (angle PI) open for the 8th electron!
+        staticOuterAngles: getOuterAngles(8, [4], 0),
+        ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
     ],
     tasks: [
       {
         id: 'e-na-1',
         fromAtomId: 'na',
-        targetX: 0.62,
+        electronColor: '#facc15',
+        // Lands EXACTLY on Cl⁻'s 3rd shell left edge: completedX (1.45) - 1.32 = 0.13
+        targetX: 0.13,
         targetY: 0,
         targetZ: 0,
-        startOffset: [1.38, 0, 0],
+        startOffset: [1.32, 0, 0],
       },
     ],
-    equationText: 'Na → Na⁺ + e⁻   |   Cl + e⁻ → Cl⁻   ⇒   NaCl',
+    equationText: 'Na (2.8.1) → Na⁺ (2.8) + e⁻   |   Cl (2.8.7) + e⁻ → Cl⁻ (2.8.8)',
     explanation:
-      'Atom Na (2.8.1) mendermakan 1 elektron valens kepada atom Cl (2.8.7). Ion Na⁺ dan Cl⁻ tertarik oleh daya elektrostatik yang kuat.',
+      'Atom Na (2.8.1) mendermakan 1 elektron valens kepada atom Cl (2.8.7). Ion Na⁺ (2.8) dan Cl⁻ (2.8.8) tertarik oleh daya tarikan elektrostatik.',
   },
   mgcl2: {
     key: 'mgcl2',
@@ -107,60 +145,76 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
     atoms: [
       {
         id: 'cl1',
-        symbol: 'Cl',
-        x: -3.2,
+        symbol: 'Cl (2.8.7)',
+        x: -2.95,
         y: 0,
         z: 0,
+        completedX: -2.55,
+        completedY: 0,
         color: '#10b981',
-        shellRadii: [0.5, 0.85, 1.25],
+        electronColor: '#38bdf8',
+        shellRadii: [0.46, 0.82, 1.2],
         coreElectrons: [2, 8],
-        valenceCount: 7,
-        ionChargeLabel: 'Cl⁻ (2.8.8)',
+        // 7 valence electrons, leaving right side (angle 0) open
+        staticOuterAngles: getOuterAngles(8, [0], 0),
+        ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
       {
         id: 'mg',
-        symbol: 'Mg',
+        symbol: 'Mg (2.8.2)',
         x: 0,
         y: 0,
         z: 0,
+        completedX: 0,
+        completedY: 0,
         color: '#f97316',
-        shellRadii: [0.5, 0.85, 1.25],
+        electronColor: '#facc15',
+        shellRadii: [0.46, 0.82, 1.2],
         coreElectrons: [2, 8],
-        valenceCount: 2,
-        ionChargeLabel: 'Mg²⁺ (2.8)',
+        staticOuterAngles: [], // 2 valence electrons are draggable tasks
+        dropOuterShellOnComplete: true,
+        ionChargeLabel: '[Mg]²⁺ (2.8)',
       },
       {
         id: 'cl2',
-        symbol: 'Cl',
-        x: 3.2,
+        symbol: 'Cl (2.8.7)',
+        x: 2.95,
         y: 0,
         z: 0,
+        completedX: 2.55,
+        completedY: 0,
         color: '#10b981',
-        shellRadii: [0.5, 0.85, 1.25],
+        electronColor: '#38bdf8',
+        shellRadii: [0.46, 0.82, 1.2],
         coreElectrons: [2, 8],
-        valenceCount: 7,
-        ionChargeLabel: 'Cl⁻ (2.8.8)',
+        // 7 valence electrons, leaving left side (angle PI) open
+        staticOuterAngles: getOuterAngles(8, [4], 0),
+        ionChargeLabel: '[Cl]⁻ (2.8.8)',
       },
     ],
     tasks: [
       {
         id: 'e-mg-1',
         fromAtomId: 'mg',
-        targetX: -1.95,
+        electronColor: '#facc15',
+        // Lands on cl1's right edge: -2.55 + 1.20 = -1.35
+        targetX: -1.35,
         targetY: 0,
         targetZ: 0,
-        startOffset: [-1.25, 0, 0],
+        startOffset: [-1.2, 0, 0],
       },
       {
         id: 'e-mg-2',
         fromAtomId: 'mg',
-        targetX: 1.95,
+        electronColor: '#facc15',
+        // Lands on cl2's left edge: 2.55 - 1.20 = 1.35
+        targetX: 1.35,
         targetY: 0,
         targetZ: 0,
-        startOffset: [1.25, 0, 0],
+        startOffset: [1.2, 0, 0],
       },
     ],
-    equationText: 'Mg → Mg²⁺ + 2e⁻   |   2Cl + 2e⁻ → 2Cl⁻   ⇒   MgCl₂',
+    equationText: 'Mg (2.8.2) → Mg²⁺ (2.8) + 2e⁻   |   2Cl (2.8.7) + 2e⁻ → 2Cl⁻ (2.8.8)',
     explanation:
       'Atom Mg (2.8.2) mendermakan 2 elektron valens — 1 kepada setiap atom Cl (2.8.7) — membentuk ion Mg²⁺ dan dua ion Cl⁻.',
   },
@@ -173,69 +227,121 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
     atoms: [
       {
         id: 'c',
-        symbol: 'C',
+        symbol: 'C (2.4)',
         x: 0,
         y: 0,
         z: 0,
         color: '#334155',
-        shellRadii: [0.55, 1.15],
+        electronColor: '#facc15',
+        shellRadii: [0.5, 1.15],
         coreElectrons: [2],
-        valenceCount: 4,
+        // Carbon's 4 valence electrons sit on the 4 overlap zones (top, right, bottom, left)
+        staticOuterAngles: [Math.PI / 2, 0, -Math.PI / 2, Math.PI],
+        ionChargeLabel: 'C (Oktet)',
       },
       {
         id: 'h1',
-        symbol: 'H',
+        symbol: 'H (1)',
         x: 0,
-        y: 2.15,
+        y: 1.62,
         z: 0,
-        color: '#e2e8f0',
-        shellRadii: [0.75],
+        color: '#94a3b8',
+        electronColor: '#38bdf8',
+        shellRadii: [0.72],
         coreElectrons: [],
-        valenceCount: 1,
+        staticOuterAngles: [],
+        ionChargeLabel: 'H (Duplet)',
       },
       {
         id: 'h2',
-        symbol: 'H',
-        x: 2.15,
+        symbol: 'H (1)',
+        x: 1.62,
         y: 0,
         z: 0,
-        color: '#e2e8f0',
-        shellRadii: [0.75],
+        color: '#94a3b8',
+        electronColor: '#38bdf8',
+        shellRadii: [0.72],
         coreElectrons: [],
-        valenceCount: 1,
+        staticOuterAngles: [],
+        ionChargeLabel: 'H (Duplet)',
       },
       {
         id: 'h3',
-        symbol: 'H',
+        symbol: 'H (1)',
         x: 0,
-        y: -2.15,
+        y: -1.62,
         z: 0,
-        color: '#e2e8f0',
-        shellRadii: [0.75],
+        color: '#94a3b8',
+        electronColor: '#38bdf8',
+        shellRadii: [0.72],
         coreElectrons: [],
-        valenceCount: 1,
+        staticOuterAngles: [],
+        ionChargeLabel: 'H (Duplet)',
       },
       {
         id: 'h4',
-        symbol: 'H',
-        x: -2.15,
+        symbol: 'H (1)',
+        x: -1.62,
         y: 0,
         z: 0,
-        color: '#e2e8f0',
-        shellRadii: [0.75],
+        color: '#94a3b8',
+        electronColor: '#38bdf8',
+        shellRadii: [0.72],
         coreElectrons: [],
-        valenceCount: 1,
+        staticOuterAngles: [],
+        ionChargeLabel: 'H (Duplet)',
       },
     ],
+    // Outer shell of C (1.15) overlaps outer shell of each H (1.62 - 0.72 = 0.90) -> overlap lens from 0.90 to 1.15!
     tasks: [
-      { id: 'e-ch-1', fromAtomId: 'h1', targetX: 0, targetY: 1.08, targetZ: 0, startOffset: [0, -0.75, 0] },
-      { id: 'e-ch-2', fromAtomId: 'h2', targetX: 1.08, targetY: 0, targetZ: 0, startOffset: [-0.75, 0, 0] },
-      { id: 'e-ch-3', fromAtomId: 'h3', targetX: 0, targetY: -1.08, targetZ: 0, startOffset: [0, 0.75, 0] },
-      { id: 'e-ch-4', fromAtomId: 'h4', targetX: -1.08, targetY: 0, targetZ: 0, startOffset: [0.75, 0, 0] },
+      {
+        id: 'e-ch-1',
+        fromAtomId: 'h1',
+        electronColor: '#38bdf8',
+        targetX: 0.14,
+        targetY: 1.03,
+        targetZ: 0,
+        partnerSharedPos: [-0.14, 1.03, 0],
+        partnerColor: '#facc15',
+        startOffset: [0, 0.72, 0],
+      },
+      {
+        id: 'e-ch-2',
+        fromAtomId: 'h2',
+        electronColor: '#38bdf8',
+        targetX: 1.03,
+        targetY: 0.14,
+        targetZ: 0,
+        partnerSharedPos: [1.03, -0.14, 0],
+        partnerColor: '#facc15',
+        startOffset: [0.72, 0, 0],
+      },
+      {
+        id: 'e-ch-3',
+        fromAtomId: 'h3',
+        electronColor: '#38bdf8',
+        targetX: -0.14,
+        targetY: -1.03,
+        targetZ: 0,
+        partnerSharedPos: [0.14, -1.03, 0],
+        partnerColor: '#facc15',
+        startOffset: [0, -0.72, 0],
+      },
+      {
+        id: 'e-ch-4',
+        fromAtomId: 'h4',
+        electronColor: '#38bdf8',
+        targetX: -1.03,
+        targetY: -0.14,
+        targetZ: 0,
+        partnerSharedPos: [-1.03, 0.14, 0],
+        partnerColor: '#facc15',
+        startOffset: [-0.72, 0, 0],
+      },
     ],
-    equationText: '1 atom C (2.4) + 4 atom H (1)  ⇒  4 ikatan kovalen tunggal (CH₄)',
+    equationText: 'C (2.4) + 4H (1)  ⇒  CH₄ (4 pasangan elektron berkongsi)',
     explanation:
-      'Setiap atom H berkongsi 1 pasang elektron dengan atom C supaya C mencapai oktet (2.8) dan setiap H mencapai duplet (2).',
+      'Setiap atom H menyumbang 1 elektron (biru) dan atom C menyumbang 1 elektron (kuning) ke dalam zon pertindihan petala membentuk 4 ikatan kovalen tunggal.',
   },
   co2: {
     key: 'co2',
@@ -246,47 +352,97 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
     atoms: [
       {
         id: 'o1',
-        symbol: 'O',
-        x: -2.55,
+        symbol: 'O (2.6)',
+        x: -1.78,
         y: 0,
         z: 0,
         color: '#ef4444',
-        shellRadii: [0.55, 1.15],
+        electronColor: '#38bdf8',
+        shellRadii: [0.5, 1.15],
         coreElectrons: [2],
-        valenceCount: 6,
+        // 4 non-bonding lone pair electrons on left/top/bottom of O1
+        staticOuterAngles: [Math.PI * 0.65, Math.PI * 0.88, Math.PI * 1.12, Math.PI * 1.35],
+        ionChargeLabel: 'O (Oktet)',
       },
       {
         id: 'c',
-        symbol: 'C',
+        symbol: 'C (2.4)',
         x: 0,
         y: 0,
         z: 0,
         color: '#334155',
-        shellRadii: [0.55, 1.15],
+        electronColor: '#facc15',
+        shellRadii: [0.5, 1.15],
         coreElectrons: [2],
-        valenceCount: 4,
+        // 2 yellow C electrons on left overlap, 2 on right overlap
+        staticOuterAngles: [Math.PI - 0.25, Math.PI + 0.25, -0.25, 0.25],
+        ionChargeLabel: 'C (Oktet)',
       },
       {
         id: 'o2',
-        symbol: 'O',
-        x: 2.55,
+        symbol: 'O (2.6)',
+        x: 1.78,
         y: 0,
         z: 0,
         color: '#ef4444',
-        shellRadii: [0.55, 1.15],
+        electronColor: '#38bdf8',
+        shellRadii: [0.5, 1.15],
         coreElectrons: [2],
-        valenceCount: 6,
+        // 4 non-bonding lone pair electrons on right side of O2
+        staticOuterAngles: [-0.35 * Math.PI, -0.12 * Math.PI, 0.12 * Math.PI, 0.35 * Math.PI],
+        ionChargeLabel: 'O (Oktet)',
       },
     ],
+    // Overlap lens between C (r=1.15 at 0) and O (r=1.15 at ±1.78) is centered at x = ±0.89!
     tasks: [
-      { id: 'e-co-1', fromAtomId: 'o1', targetX: -1.25, targetY: 0.25, targetZ: 0, startOffset: [1.15, 0.25, 0] },
-      { id: 'e-co-2', fromAtomId: 'o1', targetX: -1.25, targetY: -0.25, targetZ: 0, startOffset: [1.15, -0.25, 0] },
-      { id: 'e-co-3', fromAtomId: 'o2', targetX: 1.25, targetY: 0.25, targetZ: 0, startOffset: [-1.15, 0.25, 0] },
-      { id: 'e-co-4', fromAtomId: 'o2', targetX: 1.25, targetY: -0.25, targetZ: 0, startOffset: [-1.15, -0.25, 0] },
+      {
+        id: 'e-co-1',
+        fromAtomId: 'o1',
+        electronColor: '#38bdf8',
+        targetX: -0.89,
+        targetY: 0.32,
+        targetZ: 0,
+        partnerSharedPos: [-0.89, 0.12, 0],
+        partnerColor: '#facc15',
+        startOffset: [-0.9, 0.72, 0],
+      },
+      {
+        id: 'e-co-2',
+        fromAtomId: 'o1',
+        electronColor: '#38bdf8',
+        targetX: -0.89,
+        targetY: -0.32,
+        targetZ: 0,
+        partnerSharedPos: [-0.89, -0.12, 0],
+        partnerColor: '#facc15',
+        startOffset: [-0.9, -0.72, 0],
+      },
+      {
+        id: 'e-co-3',
+        fromAtomId: 'o2',
+        electronColor: '#38bdf8',
+        targetX: 0.89,
+        targetY: 0.32,
+        targetZ: 0,
+        partnerSharedPos: [0.89, 0.12, 0],
+        partnerColor: '#facc15',
+        startOffset: [0.9, 0.72, 0],
+      },
+      {
+        id: 'e-co-4',
+        fromAtomId: 'o2',
+        electronColor: '#38bdf8',
+        targetX: 0.89,
+        targetY: -0.32,
+        targetZ: 0,
+        partnerSharedPos: [0.89, -0.12, 0],
+        partnerColor: '#facc15',
+        startOffset: [0.9, -0.72, 0],
+      },
     ],
-    equationText: 'O═C═O  (2 pasang elektron berkongsi di kiri & kanan)',
+    equationText: 'O═C═O  (2 pasang elektron berkongsi di setiap sisi)',
     explanation:
-      'Atom C (2.4) berkongsi dua pasang elektron (ikatan ganda dua) dengan setiap atom O (2.6) untuk mencapai susunan oktet stabil.',
+      'Atom C berkongsi 2 pasang elektron (4 elektron) dengan setiap atom O di dalam zon pertindihan petala membentuk dua ikatan kovalen ganda dua.',
   },
   n2: {
     key: 'n2',
@@ -297,61 +453,99 @@ const SCENARIOS: Record<CompoundKey, BondingScenario> = {
     atoms: [
       {
         id: 'n1',
-        symbol: 'N',
-        x: -1.55,
+        symbol: 'N (2.5)',
+        x: -0.92,
         y: 0,
         z: 0,
         color: '#2563eb',
-        shellRadii: [0.55, 1.18],
+        electronColor: '#facc15',
+        shellRadii: [0.5, 1.2],
         coreElectrons: [2],
-        valenceCount: 5,
+        // 2 lone-pair electrons on the far left of N1
+        staticOuterAngles: [Math.PI - 0.3, Math.PI + 0.3],
+        ionChargeLabel: 'N (Oktet)',
       },
       {
         id: 'n2',
-        symbol: 'N',
-        x: 1.55,
+        symbol: 'N (2.5)',
+        x: 0.92,
         y: 0,
         z: 0,
         color: '#2563eb',
-        shellRadii: [0.55, 1.18],
+        electronColor: '#38bdf8',
+        shellRadii: [0.5, 1.2],
         coreElectrons: [2],
-        valenceCount: 5,
+        // 2 lone-pair electrons on far right + 3 shared blue electrons in center overlap
+        staticOuterAngles: [-0.3, 0.3],
+        ionChargeLabel: 'N (Oktet)',
       },
     ],
+    // Central overlap lens between N1 (-0.92, r=1.2) and N2 (+0.92, r=1.2) is centered at x = 0!
+    // 3 pairs (6 electrons: 3 yellow from N1 + 3 cyan from N2) sit cleanly stacked in the overlap!
     tasks: [
-      { id: 'e-n-1', fromAtomId: 'n1', targetX: 0, targetY: 0.34, targetZ: 0, startOffset: [1.18, 0.3, 0] },
-      { id: 'e-n-2', fromAtomId: 'n1', targetX: 0, targetY: 0, targetZ: 0, startOffset: [1.18, 0, 0] },
-      { id: 'e-n-3', fromAtomId: 'n1', targetX: 0, targetY: -0.34, targetZ: 0, startOffset: [1.18, -0.3, 0] },
+      {
+        id: 'e-n-1',
+        fromAtomId: 'n1',
+        electronColor: '#facc15',
+        targetX: -0.14,
+        targetY: 0.42,
+        targetZ: 0,
+        partnerSharedPos: [0.14, 0.42, 0],
+        partnerColor: '#38bdf8',
+        startOffset: [-0.85, 0.85, 0],
+      },
+      {
+        id: 'e-n-2',
+        fromAtomId: 'n1',
+        electronColor: '#facc15',
+        targetX: -0.14,
+        targetY: 0.0,
+        targetZ: 0,
+        partnerSharedPos: [0.14, 0.0, 0],
+        partnerColor: '#38bdf8',
+        startOffset: [-1.2, 0.0, 0],
+      },
+      {
+        id: 'e-n-3',
+        fromAtomId: 'n1',
+        electronColor: '#facc15',
+        targetX: -0.14,
+        targetY: -0.42,
+        targetZ: 0,
+        partnerSharedPos: [0.14, -0.42, 0],
+        partnerColor: '#38bdf8',
+        startOffset: [-0.85, -0.85, 0],
+      },
     ],
-    equationText: 'N≡N  (3 pasang elektron berkongsi di tengah)',
+    equationText: 'N≡N  (3 pasang elektron berkongsi di zon pertindihan)',
     explanation:
-      'Dua atom N (2.5) berkongsi 3 pasang elektron (ikatan kovalen ganda tiga) supaya kedua-duanya mencapai susunan oktet (2.8).',
+      'Dua atom N (2.5) menindihkan petala luar dan berkongsi 3 pasang elektron (6 elektron di tengah) membentuk ikatan kovalen ganda tiga supaya setiap N mencapai oktet (2.8).',
   },
 };
 
 function createNucleusLabelSprite(THREE: any, text: string, bgHex: string) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
+  canvas.width = 320;
+  canvas.height = 110;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = bgHex;
   ctx.beginPath();
-  ctx.roundRect(16, 16, 224, 96, 24);
+  ctx.roundRect(12, 12, 296, 86, 22);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 6;
   ctx.stroke();
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 42px system-ui, sans-serif';
+  ctx.font = 'bold 38px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 64);
+  ctx.fillText(text, 160, 55);
 
   const tex = new THREE.CanvasTexture(canvas);
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.95, 0.48, 1);
+  sprite.scale.set(1.2, 0.42, 1);
   return sprite;
 }
 
@@ -372,7 +566,7 @@ function createVRInfoBoardTexture(THREE: any, title: string, eq: string, sub: st
   ctx.fillText(title, 480, 56);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 28px monospace';
+  ctx.font = 'bold 26px monospace';
   ctx.fillText(eq, 480, 120);
 
   ctx.fillStyle = '#e2e8f0';
@@ -396,7 +590,7 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [webXRSupported, setWebXRSupported] = useState<boolean>(false);
   const [webXRActive, setWebXRActive] = useState<boolean>(false);
   const [activeHint, setActiveHint] = useState<string>(
-    'Tarik elektron kuning ke slot sasaran berkilau (atau tarik atom untuk rapatkan zarah)'
+    'Tarik elektron kuning ke slot sasaran biru berkilau'
   );
 
   const scenario = SCENARIOS[scenarioKey];
@@ -415,7 +609,7 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const orbitRef = useRef<{ theta: number; phi: number; radius: number }>({
     theta: 0,
-    phi: 1.38,
+    phi: 1.42,
     radius: 6.8,
   });
   const isOrbitingRef = useRef<boolean>(false);
@@ -471,8 +665,8 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     setCompletedTaskIds([]);
     setActiveHint(
       SCENARIOS[key].bondType === 'ion'
-        ? 'Tarik elektron valens kuning daripada logam ke slot kosong pada atom bukan logam!'
-        : 'Tarik elektron valens kuning ke zon pertindihan di tengah untuk berkongsi elektron!'
+        ? 'Tarik elektron valens kuning ke slot kosong pada petala luar atom Cl!'
+        : 'Tarik elektron valens kuning ke zon pertindihan petala untuk berkongsi pasangan elektron!'
     );
   };
 
@@ -493,17 +687,17 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     const sc = scenario;
     const allDone = completedTaskIds.length >= sc.tasks.length;
 
-    // 1. Build 3D Atoms (Nucleus + 3D Orbital Rings + Core Electrons)
+    // 1. Build 3D Atoms (Nucleus + Overlapping/Ionic Shells + Exact Core & Valence Electrons)
     for (const atom of sc.atoms) {
       const grp = new THREE.Group();
-      // When ionic bonding completes, ions attract closer!
-      const pullFactor = allDone && sc.bondType === 'ion' ? 0.72 : 1.0;
-      grp.position.set(atom.x * pullFactor, atom.y * pullFactor, atom.z);
+      const posX = allDone && atom.completedX !== undefined ? atom.completedX : atom.x;
+      const posY = allDone && atom.completedY !== undefined ? atom.completedY : atom.y;
+      grp.position.set(posX, posY, atom.z);
       grp.userData = { atomId: atom.id };
 
       // Nucleus sphere
       const nuc = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 28, 24),
+        new THREE.SphereGeometry(0.28, 28, 24),
         new THREE.MeshStandardMaterial({
           color: atom.color,
           roughness: 0.25,
@@ -515,31 +709,36 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       nuc.userData = { atomId: atom.id };
       grp.add(nuc);
 
-      // Nucleus Symbol/Charge Sprite
+      // Nucleus Symbol/Charge Sprite placed clearly ABOVE the outermost shell so it never overlaps electrons!
+      const outerR = atom.shellRadii[atom.shellRadii.length - 1];
       const lblText = allDone && atom.ionChargeLabel ? atom.ionChargeLabel : atom.symbol;
       const sprite = createNucleusLabelSprite(THREE, lblText, atom.color);
-      sprite.position.set(0, 0.56, 0);
+      sprite.position.set(0, outerR + 0.38, 0);
       grp.add(sprite);
 
       // Concentric 3D Shell Rings
       atom.shellRadii.forEach((r, sIdx) => {
         const isOuter = sIdx === atom.shellRadii.length - 1;
+        // When Na+ / Mg2+ loses its outer valence electrons, drop the empty 3rd shell (KSSM textbook!)
+        if (isOuter && allDone && atom.dropOuterShellOnComplete) {
+          return;
+        }
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(r, isOuter ? 0.022 : 0.012, 12, 64),
+          new THREE.TorusGeometry(r, isOuter ? 0.024 : 0.012, 12, 64),
           new THREE.MeshBasicMaterial({
             color: isOuter ? (allDone ? '#10b981' : '#38bdf8') : '#475569',
             transparent: true,
-            opacity: isOuter ? 0.85 : 0.45,
+            opacity: isOuter ? 0.9 : 0.45,
           })
         );
         grp.add(ring);
 
-        // Inner core electrons (non-interactive decorative spheres)
+        // Inner core electrons
         const count = atom.coreElectrons[sIdx] || 0;
         for (let e = 0; e < count; e++) {
           const ang = (e / count) * Math.PI * 2;
           const eMesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.065, 12, 12),
+            new THREE.SphereGeometry(0.055, 12, 12),
             new THREE.MeshBasicMaterial({ color: '#94a3b8' })
           );
           eMesh.position.set(Math.cos(ang) * r, Math.sin(ang) * r, 0);
@@ -547,18 +746,14 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         }
       });
 
-      // Non-transferred static outer valence electrons
-      const outerR = atom.shellRadii[atom.shellRadii.length - 1];
-      const outgoingCount = sc.tasks.filter((t) => t.fromAtomId === atom.id).length;
-      const staticOuter = Math.max(0, atom.valenceCount - outgoingCount);
-      for (let v = 0; v < staticOuter; v++) {
-        const ang = ((v + 1) / (staticOuter + 1)) * Math.PI * 1.6 + Math.PI * 0.2;
+      // Static outer-shell electrons (with atom's distinct Dot/Cross color)
+      for (const ang of atom.staticOuterAngles) {
         const eMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.085, 16, 16),
+          new THREE.SphereGeometry(0.088, 16, 16),
           new THREE.MeshStandardMaterial({
-            color: '#38bdf8',
-            emissive: '#0284c7',
-            emissiveIntensity: 0.5,
+            color: atom.electronColor,
+            emissive: atom.electronColor,
+            emissiveIntensity: 0.45,
           })
         );
         eMesh.position.set(Math.cos(ang) * outerR, Math.sin(ang) * outerR, 0);
@@ -569,18 +764,32 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       atomGroupsRef.current.set(atom.id, grp);
     }
 
-    // 2. Build Interactive Draggable Valence Electrons & Pulsing Target Slots
+    // 2. Build Interactive Draggable Valence Electrons & Covalent Partner Electrons in Overlap Zone
     for (const task of sc.tasks) {
       const isTaskDone = completedTaskIds.includes(task.id);
       const fromAtom = sc.atoms.find((a) => a.id === task.fromAtomId)!;
 
+      // Partner shared electron (for Covalent dot-and-cross pairs in overlap zone!)
+      if (task.partnerSharedPos) {
+        const partnerMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.095, 18, 18),
+          new THREE.MeshStandardMaterial({
+            color: task.partnerColor || '#facc15',
+            emissive: task.partnerColor || '#eab308',
+            emissiveIntensity: 0.6,
+          })
+        );
+        partnerMesh.position.set(...task.partnerSharedPos);
+        world.add(partnerMesh);
+      }
+
       // Target Drop Slot (pulsing cyan ring)
       const slotMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(0.18, 0.03, 12, 32),
+        new THREE.TorusGeometry(0.16, 0.028, 12, 32),
         new THREE.MeshBasicMaterial({
           color: isTaskDone ? '#10b981' : '#22d3ee',
           transparent: true,
-          opacity: isTaskDone ? 0.35 : 0.9,
+          opacity: isTaskDone ? 0.3 : 0.9,
         })
       );
       slotMesh.position.set(task.targetX, task.targetY, task.targetZ);
@@ -590,11 +799,11 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
       // Draggable Glowing Electron Sphere
       const eMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 24, 24),
+        new THREE.SphereGeometry(0.125, 24, 24),
         new THREE.MeshStandardMaterial({
-          color: isTaskDone ? '#10b981' : '#facc15',
-          emissive: isTaskDone ? '#059669' : '#eab308',
-          emissiveIntensity: 0.85,
+          color: task.electronColor,
+          emissive: task.electronColor,
+          emissiveIntensity: 0.8,
           roughness: 0.15,
         })
       );
@@ -666,7 +875,7 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
-      scene.add(new THREE.AmbientLight('#e2e8f0', 0.9));
+      scene.add(new THREE.AmbientLight('#e2e8f0', 0.95));
       const keyLight = new THREE.DirectionalLight('#ffffff', 1.4);
       keyLight.position.set(5, 8, 6);
       scene.add(keyLight);
@@ -674,7 +883,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       rimLight.position.set(-5, -4, -4);
       scene.add(rimLight);
 
-      // Submicroscopic Quantum Starfield Particles for Immersion
       const pCount = 240;
       const pGeo = new THREE.BufferGeometry();
       const pPos = new Float32Array(pCount * 3);
@@ -694,7 +902,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       scene.add(worldGroup);
       worldGroupRef.current = worldGroup;
 
-      // Floating Info Board in VR Space
       const boardTex = createVRInfoBoardTexture(
         THREE,
         'Ruang Atomik VR: Ikatan Kimia',
@@ -711,7 +918,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       scene.add(vrBoard);
       vrBoardMeshRef.current = vrBoard;
 
-      // WebXR Controllers + Bare-Hand Tracking
       const raycaster = new THREE.Raycaster();
       const tempMatrix = new THREE.Matrix4();
       const handModelFactory = new XRHandModelFactory();
@@ -792,7 +998,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           const tipPos = new THREE.Vector3();
           indexTip.getWorldPosition(tipPos);
 
-          // Check nearest electron within 0.4m
           let closestE: { id: string; obj: any } | null = null;
           let minD = 0.4;
           electronMeshesRef.current.forEach((mesh, id) => {
@@ -848,7 +1053,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
         if (vrBoardMeshRef.current) vrBoardMeshRef.current.visible = inXR;
         if (inXR) {
-          // Place atoms around the user at chest/eye height so user is immersed between particles!
           worldGroup.position.set(0, 1.35, -1.65);
           worldGroup.scale.setScalar(0.55);
         } else {
@@ -856,13 +1060,11 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           worldGroup.scale.setScalar(1);
         }
 
-        // Pulse target drop slots
         const pulse = 0.85 + Math.sin(timeMs * 0.006) * 0.2;
         targetSlotMeshesRef.current.forEach((slot) => {
           slot.scale.setScalar(pulse);
         });
 
-        // Update dragged electron or atom in WebXR
         if (draggedObjRef.current && draggedObjRef.current.inputSource) {
           const { kind, id, obj, inputSource, distance } = draggedObjRef.current;
           const worldTarget = new THREE.Vector3();
@@ -966,7 +1168,6 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   };
 
-  // Desktop / iPad Dragging for Electrons & Atoms
   const handlePointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const THREE = threeModRef.current;
     const camera = cameraRef.current;
@@ -981,19 +1182,17 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(mouse, camera);
 
-    // 1. Check draggable valence electrons first
     const eList = Array.from(electronMeshesRef.current.values());
     const eHits = raycaster.intersectObjects(eList, false);
     if (eHits.length > 0) {
       const tid = eHits[0].object.userData.electronTaskId;
       if (!completedTaskIds.includes(tid)) {
         draggedObjRef.current = { kind: 'electron', id: tid, obj: eHits[0].object };
-        setActiveHint('Seret elektron kuning ke bulatan sasaran biru berkilau!');
+        setActiveHint('Seret elektron ke bulatan sasaran biru berkilau!');
         return;
       }
     }
 
-    // 2. Check atoms to drag around in 3D
     const aList = Array.from(atomGroupsRef.current.values());
     const aHits = raycaster.intersectObjects(aList, true);
     if (aHits.length > 0) {
@@ -1079,11 +1278,11 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   Ruang Atomik VR: Pemindahan & Perkongsian Elektron
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                  SKALA ZARAH 3D
+                  FORMAT BUKU TEKS KSSM
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Tarik atom & keluarkan elektron valens untuk dipindahkan (Ion) atau dikongsikan (Kovalen)
+                Pertindihan petala & pasangan elektron berkongsi mengikut rajah rasmi buku teks Kimia KSSM
               </p>
             </div>
           </div>
@@ -1195,7 +1394,7 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <button
                   type="button"
                   onClick={() => {
-                    orbitRef.current = { theta: 0, phi: 1.38, radius: 6.8 };
+                    orbitRef.current = { theta: 0, phi: 1.42, radius: 6.8 };
                   }}
                   className="pointer-events-auto px-2.5 py-1.5 rounded-lg bg-slate-900/85 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
                 >
@@ -1226,7 +1425,7 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
-          {/* RIGHT 4 COLS: Guide & Live Reaction Status */}
+          {/* RIGHT 4 COLS */}
           <div className="lg:col-span-4 flex flex-col gap-3">
             <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 text-xs">
               <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
@@ -1235,14 +1434,14 @@ export const BondingVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
               <ul className="space-y-1.5 text-slate-300 list-disc pl-4">
                 <li>
-                  <strong>Tarik Elektron Kuning (e⁻):</strong> Pegang elektron valens pada petala luar dan seret ke{' '}
+                  <strong>Tarik Elektron Valens:</strong> Pegang elektron pada petala luar dan seret ke{' '}
                   <strong>bulatan sasaran biru berkilau</strong>.
                 </li>
                 <li>
-                  <strong>Tarik Atom:</strong> Klik dan gerakkan mana-mana atom dalam ruang 3D (atau cubit/grip dalam VR).
+                  <strong>Pertindihan Petala (Kovalen):</strong> Perhatikan petala luar atom bertindih dan mengandungi pasangan elektron daripada kedua-dua atom (warna kuning & biru).
                 </li>
                 <li>
-                  <strong>Pusing 360°:</strong> Seret ruang latar untuk berada di celah-celah petala elektron.
+                  <strong>Pusing 360°:</strong> Seret ruang latar untuk melihat susunan zarah dari pelbagai sudut.
                 </li>
               </ul>
 
