@@ -62,7 +62,6 @@ function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3
   const n = compound.nodes.length;
   if (n === 0) return { nodes: [], bonds: [] };
 
-  // Compute centroid so molecule sits centered at (0, 0, 0)
   let sumX = 0;
   let sumY = 0;
   for (const node of compound.nodes) {
@@ -72,7 +71,6 @@ function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3
   const cx = sumX / n;
   const cy = sumY / n;
 
-  // Check which atoms have double/triple bonds (planar sp2/sp) vs only single bonds (sp3 3D)
   const hasMultipleBond = new Set<number>();
   for (const b of compound.bonds) {
     if (b.order >= 2) {
@@ -84,16 +82,14 @@ function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3
   const scale = 1.35;
   const nodes: Node3D[] = compound.nodes.map((node, idx) => {
     const x = (node.gx - cx) * scale;
-    const y = -(node.gy - cy) * scale; // flip SVG Y-down to 3D Y-up
+    const y = -(node.gy - cy) * scale;
     let z = 0;
 
     if (node.element === 'C' || node.element === 'N' || node.element === 'O') {
       if (!hasMultipleBond.has(idx)) {
-        // Subtle tetrahedral stagger along backbone
         z = idx % 2 === 0 ? 0.28 : -0.28;
       }
     } else {
-      // Terminal H / halogens: fan out in Z for true 3D tetrahedral look
       const neighborBond = compound.bonds.find((b) => b.from === idx || b.to === idx);
       const parentIdx = neighborBond
         ? neighborBond.from === idx
@@ -104,7 +100,6 @@ function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3
         const parent = compound.nodes[parentIdx];
         const dx = node.gx - parent.gx;
         const dy = node.gy - parent.gy;
-        // Alternate Z depth based on direction & index
         if (Math.abs(dy) > Math.abs(dx)) {
           z = dy < 0 ? 0.52 : -0.52;
         } else {
@@ -130,6 +125,43 @@ function compoundTo3D(compound: CarbonCompound): { nodes: Node3D[]; bonds: Bond3
   }));
 
   return { nodes, bonds };
+}
+
+// Helper to draw crisp 3D CanvasTexture buttons & status boards for WebXR VR mode
+function createVRLabelTexture(
+  THREE: any,
+  title: string,
+  subtitle: string,
+  bgHex: string,
+  borderHex: string,
+  width = 320,
+  height = 110
+) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, width - 6, height - 6);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, width / 2, subtitle ? height * 0.38 : height / 2);
+
+  if (subtitle) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+    ctx.fillText(subtitle, width / 2, height * 0.72);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 interface Props {
@@ -166,9 +198,19 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const sceneRef = useRef<any>(null);
   const cameraRef = useRef<any>(null);
   const moleculeGroupRef = useRef<any>(null);
+  const vrPanelGroupRef = useRef<any>(null);
+  const vrStatusMeshRef = useRef<any>(null);
+  const vrButtonMeshesRef = useRef<any[]>([]);
   const atomMeshesRef = useRef<any[]>([]);
   const threeModRef = useRef<any>(null);
-  const rafRef = useRef<number | null>(null);
+
+  // WebXR grab state (for moving atoms in 3D space with any VR controller or bare hand)
+  const grabbedAtomRef = useRef<{
+    nodeId: number;
+    inputSourceObj: any;
+    distance: number;
+    mesh: any;
+  } | null>(null);
 
   // Orbit camera spherical coordinates
   const orbitRef = useRef<{ theta: number; phi: number; radius: number }>({
@@ -182,6 +224,11 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
   const autoRotateRef = useRef<boolean>(autoRotate);
   const vrStereoRef = useRef<boolean>(vrStereoMode);
 
+  // Refs for latest React callbacks inside WebXR animation/event loop
+  const vrModeTabRef = useRef(vrModeTab);
+  const bondStartRef = useRef(bondStartNodeId);
+  const activeBondOrderRef = useRef(activeBondOrder);
+
   useEffect(() => {
     autoRotateRef.current = autoRotate;
   }, [autoRotate]);
@@ -190,12 +237,23 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     vrStereoRef.current = vrStereoMode;
   }, [vrStereoMode]);
 
+  useEffect(() => {
+    vrModeTabRef.current = vrModeTab;
+  }, [vrModeTab]);
+
+  useEffect(() => {
+    bondStartRef.current = bondStartNodeId;
+  }, [bondStartNodeId]);
+
+  useEffect(() => {
+    activeBondOrderRef.current = activeBondOrder;
+  }, [activeBondOrder]);
+
   const selectedCompound = useMemo(
     () => CARBON_COMPOUNDS.find((c) => c.id === selectedCompoundId) || CARBON_COMPOUNDS[0],
     [selectedCompoundId]
   );
 
-  // Validate 3D Builder molecule using the exact KSSM engine from carbonStructures.ts
   const builderCounts = useMemo<AtomCounts>(() => {
     const counts: AtomCounts = { ...EMPTY_COUNTS };
     for (const n of builderNodes) counts[n.element] += 1;
@@ -239,7 +297,7 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   }, [vrModeTab, builderMatches, builderCelebratedId]);
 
-  // Check WebXR support once
+  // Check WebXR support (works on Pico, Meta Quest, Apple Vision Pro, SteamVR, etc.)
   useEffect(() => {
     if (!isOpen) return;
     const navAny = navigator as any;
@@ -251,13 +309,75 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   }, [isOpen]);
 
+  // Add atom in 3D Builder
+  const handleAddBuilderAtom = useCallback((el: ElementSymbol) => {
+    setNextNodeId((prevId) => {
+      const angle = prevId * 1.15;
+      const dist = 1.4 + (prevId % 3) * 0.55;
+      const z = (prevId % 2 === 0 ? 1 : -1) * 0.55;
+      const newNode: Node3D = {
+        id: prevId,
+        element: el,
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * (dist * 0.75),
+        z,
+      };
+      setBuilderNodes((prev) => [...prev, newNode]);
+      return prevId + 1;
+    });
+  }, []);
+
+  const handleResetBuilder = useCallback(() => {
+    setBuilderNodes([
+      { id: 1, element: 'C', x: -0.68, y: 0, z: 0 },
+      { id: 2, element: 'C', x: 0.68, y: 0, z: 0 },
+    ]);
+    setBuilderBonds([{ from: 1, to: 2, order: 1 }]);
+    setNextNodeId(3);
+    setBondStartNodeId(null);
+    setBuilderCelebratedId(null);
+  }, []);
+
+  // Update floating in-VR status board texture
+  useEffect(() => {
+    const THREE = threeModRef.current;
+    const statusMesh = vrStatusMeshRef.current;
+    if (!THREE || !statusMesh) return;
+
+    let title = '';
+    let sub = '';
+    if (vrModeTab === 'teroka') {
+      title = `${selectedCompound.name} (${selectedCompound.molecularFormula})`;
+      sub = `${selectedCompound.homologousSeries} · ${selectedCompound.functionalGroupNotation}`;
+    } else if (builderMatches.length > 0) {
+      title = `✓ Sah KSSM: ${builderMatches[0].name}`;
+      sub = `${builderMatches[0].molecularFormula} · ${builderMatches[0].homologousSeries}`;
+    } else {
+      title = `Bina 3D: ${builderFormula}`;
+      sub = 'Cubit/Grip atom untuk gerak · Trigger 2 atom untuk ikatan';
+    }
+
+    const oldMat = statusMesh.material;
+    const tex = createVRLabelTexture(
+      THREE,
+      title,
+      sub,
+      builderMatches.length > 0 && vrModeTab === 'bina' ? '#064e3b' : '#0f172a',
+      builderMatches.length > 0 && vrModeTab === 'bina' ? '#10b981' : '#38bdf8',
+      700,
+      140
+    );
+    statusMesh.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+    if (oldMat?.map) oldMat.map.dispose();
+    if (oldMat) oldMat.dispose();
+  }, [vrModeTab, selectedCompound, builderFormula, builderMatches]);
+
   // Rebuild 3D Molecule Mesh inside Three.js Group whenever compound or builder changes
   const rebuildMoleculeMeshes = useCallback(() => {
     const THREE = threeModRef.current;
     const group = moleculeGroupRef.current;
     if (!THREE || !group) return;
 
-    // Dispose old children
     while (group.children.length > 0) {
       const child = group.children[0];
       group.remove(child);
@@ -277,7 +397,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     const nodeById = new Map<number, Node3D>();
     data.nodes.forEach((n) => nodeById.set(n.id, n));
 
-    // Create 3D Atom Spheres
     for (const node of data.nodes) {
       const def = ATOM_MAP[node.element];
       const radius = ATOM_RADIUS[node.element] || 0.35;
@@ -301,7 +420,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       group.add(mesh);
       atomMeshesRef.current.push(mesh);
 
-      // Subtle glowing halo ring on functional group atoms or selected bond start
       if (node.isFunctional || isSelectedStart) {
         const ringGeo = new THREE.RingGeometry(radius + 0.06, radius + 0.11, 32);
         const ringMat = new THREE.MeshBasicMaterial({
@@ -317,7 +435,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       }
     }
 
-    // Create 3D Covalent Bond Cylinders (Single, Double, Triple)
     const upVec = new THREE.Vector3(0, 1, 0);
     for (const bond of data.bonds) {
       const a = nodeById.get(bond.from);
@@ -333,7 +450,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
       const quat = new THREE.Quaternion().setFromUnitVectors(upVec, dir.clone().normalize());
 
-      // Perpendicular offset vector for double/triple bonds
       const perp = new THREE.Vector3(0, 0, 1);
       if (Math.abs(dir.clone().normalize().dot(perp)) > 0.9) {
         perp.set(1, 0, 0);
@@ -359,7 +475,34 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   }, [vrModeTab, selectedCompound, builderNodes, builderBonds, bondStartNodeId]);
 
-  // Lazy-load Three.js & initialize 3D/WebXR scene
+  // Handle clicking an atom (desktop or VR trigger/pinch)
+  const handleAtomInteract = useCallback((nodeId: number, element: ElementSymbol, isFunctional?: boolean) => {
+    setSelectedAtomInfo({ id: nodeId, element, isFunctional });
+    if (vrModeTabRef.current === 'bina') {
+      const currentStart = bondStartRef.current;
+      if (currentStart === null) {
+        setBondStartNodeId(nodeId);
+      } else if (currentStart === nodeId) {
+        setBondStartNodeId(null);
+      } else {
+        const orderToUse = activeBondOrderRef.current;
+        setBuilderBonds((prev) => {
+          const exists = prev.find(
+            (b) =>
+              (b.from === currentStart && b.to === nodeId) ||
+              (b.from === nodeId && b.to === currentStart)
+          );
+          if (exists) {
+            return prev.map((b) => (b === exists ? { ...b, order: orderToUse } : b));
+          }
+          return [...prev, { from: currentStart, to: nodeId, order: orderToUse }];
+        });
+        setBondStartNodeId(null);
+      }
+    }
+  }, []);
+
+  // Lazy-load Three.js + Universal WebXR Controllers & Hand-Tracking
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
@@ -369,6 +512,7 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       if (!container) return;
 
       const THREE = await import('three');
+      const { XRHandModelFactory } = await import('three/examples/jsm/webxr/XRHandModelFactory.js');
       if (!mounted) return;
       threeModRef.current = THREE;
 
@@ -390,7 +534,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
-      // Studio + Lab Lighting
       const ambient = new THREE.AmbientLight('#e2e8f0', 0.9);
       scene.add(ambient);
       const keyLight = new THREE.DirectionalLight('#ffffff', 1.4);
@@ -400,7 +543,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       rimLight.position.set(-6, -3, -5);
       scene.add(rimLight);
 
-      // Subtle 3D Lab Floor Grid
       const grid = new THREE.GridHelper(18, 24, '#0ea5e9', '#1e293b');
       grid.position.y = -3.2;
       scene.add(grid);
@@ -408,6 +550,206 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       const group = new THREE.Group();
       scene.add(group);
       moleculeGroupRef.current = group;
+
+      // In-VR Floating 3D Control Panel (visible ONLY inside WebXR headset session)
+      const vrPanel = new THREE.Group();
+      vrPanel.visible = false;
+      vrPanel.position.set(-1.65, 1.35, -1.75);
+      vrPanel.rotation.y = 0.45;
+      scene.add(vrPanel);
+      vrPanelGroupRef.current = vrPanel;
+
+      const panelActions: Array<{
+        id: string;
+        label: string;
+        sub: string;
+        bg: string;
+        border: string;
+        col: number;
+        row: number;
+      }> = [
+        { id: 'add:C', label: '+C', sub: 'Karbon', bg: '#1e293b', border: '#64748b', col: 0, row: 0 },
+        { id: 'add:H', label: '+H', sub: 'Hidrogen', bg: '#334155', border: '#e2e8f0', col: 1, row: 0 },
+        { id: 'add:O', label: '+O', sub: 'Oksigen', bg: '#7f1d1d', border: '#ef4444', col: 0, row: 1 },
+        { id: 'add:N', label: '+N', sub: 'Nitrogen', bg: '#1e3a8a', border: '#3b82f6', col: 1, row: 1 },
+        { id: 'add:Cl', label: '+Cl', sub: 'Klorin', bg: '#14532d', border: '#22c55e', col: 0, row: 2 },
+        { id: 'add:Br', label: '+Br', sub: 'Bromin', bg: '#78350f', border: '#f59e0b', col: 1, row: 2 },
+        { id: 'bond:1', label: 'Ikatan 1', sub: 'Tunggal —', bg: '#0f172a', border: '#38bdf8', col: 0, row: 3 },
+        { id: 'bond:2', label: 'Ikatan 2', sub: 'Ganda ═', bg: '#0f172a', border: '#38bdf8', col: 1, row: 3 },
+        { id: 'mode:toggle', label: 'Tukar Mod', sub: 'Teroka / Bina', bg: '#312e81', border: '#818cf8', col: 0, row: 4 },
+        { id: 'reset', label: 'Reset', sub: 'Mula Semula', bg: '#4c0519', border: '#f43f5e', col: 1, row: 4 },
+      ];
+
+      vrButtonMeshesRef.current = [];
+      for (const act of panelActions) {
+        const tex = createVRLabelTexture(THREE, act.label, act.sub, act.bg, act.border);
+        const btnGeo = new THREE.PlaneGeometry(0.46, 0.16);
+        const btnMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+        const btnMesh = new THREE.Mesh(btnGeo, btnMat);
+        btnMesh.position.set(act.col * 0.50 - 0.25, 0.45 - act.row * 0.20, 0);
+        btnMesh.userData = { vrAction: act.id };
+        vrPanel.add(btnMesh);
+        vrButtonMeshesRef.current.push(btnMesh);
+      }
+
+      // Floating Status Board above the molecule inside WebXR
+      const statusTex = createVRLabelTexture(
+        THREE,
+        'Sebatian Karbon 3D VR',
+        'Cubit/Grip atom untuk gerak · Trigger 2 atom untuk ikatan',
+        '#0f172a',
+        '#38bdf8',
+        700,
+        140
+      );
+      const statusMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.75, 0.35),
+        new THREE.MeshBasicMaterial({ map: statusTex, side: THREE.DoubleSide })
+      );
+      statusMesh.position.set(0, 2.25, -2.05);
+      statusMesh.visible = false;
+      scene.add(statusMesh);
+      vrStatusMeshRef.current = statusMesh;
+
+      // Setup Universal WebXR Controllers (Laser Pointer) + Bare-Hand Tracking (XRHand)
+      const raycaster = new THREE.Raycaster();
+      const tempMatrix = new THREE.Matrix4();
+
+      const getRayHits = (obj: any, targets: any[]) => {
+        tempMatrix.identity().extractRotation(obj.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(obj.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+        return raycaster.intersectObjects(targets, false);
+      };
+
+      const executeVRAction = (action: string) => {
+        if (action.startsWith('add:')) {
+          setVrModeTab('bina');
+          handleAddBuilderAtom(action.replace('add:', '') as ElementSymbol);
+        } else if (action.startsWith('bond:')) {
+          setActiveBondOrder(Number(action.replace('bond:', '')) as BondOrder);
+        } else if (action === 'mode:toggle') {
+          setVrModeTab((m) => (m === 'teroka' ? 'bina' : 'teroka'));
+        } else if (action === 'reset') {
+          handleResetBuilder();
+        }
+      };
+
+      const handModelFactory = new XRHandModelFactory();
+
+      for (let i = 0; i < 2; i++) {
+        // 1. Controller with laser ray (Meta Quest, Pico, Vive, SteamVR, etc.)
+        const controller = renderer.xr.getController(i);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 0, -4),
+        ]);
+        const lineMat = new THREE.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.75 });
+        controller.add(new THREE.Line(lineGeo, lineMat));
+        scene.add(controller);
+
+        controller.addEventListener('selectstart', () => {
+          const panelHits = getRayHits(controller, vrButtonMeshesRef.current);
+          if (panelHits.length > 0) {
+            const action = panelHits[0].object.userData?.vrAction;
+            if (action) executeVRAction(action);
+            return;
+          }
+          const atomHits = getRayHits(controller, atomMeshesRef.current);
+          if (atomHits.length > 0) {
+            const { nodeId, element, isFunctional } = atomHits[0].object.userData;
+            handleAtomInteract(nodeId, element, isFunctional);
+          }
+        });
+
+        controller.addEventListener('squeezestart', () => {
+          if (vrModeTabRef.current !== 'bina') return;
+          const atomHits = getRayHits(controller, atomMeshesRef.current);
+          if (atomHits.length > 0) {
+            const hit = atomHits[0];
+            grabbedAtomRef.current = {
+              nodeId: hit.object.userData.nodeId,
+              inputSourceObj: controller,
+              distance: hit.distance,
+              mesh: hit.object,
+            };
+          }
+        });
+
+        controller.addEventListener('squeezeend', () => {
+          if (grabbedAtomRef.current && grabbedAtomRef.current.inputSourceObj === controller) {
+            const { nodeId, mesh } = grabbedAtomRef.current;
+            const pos = mesh.position;
+            setBuilderNodes((prev) =>
+              prev.map((n) => (n.id === nodeId ? { ...n, x: pos.x, y: pos.y, z: pos.z } : n))
+            );
+            grabbedAtomRef.current = null;
+          }
+        });
+
+        // 2. Bare-Hand Tracking (XRHand — Pico 4, Quest 2/3, Vision Pro, etc.)
+        const hand = renderer.xr.getHand(i);
+        hand.add(handModelFactory.createHandModel(hand, 'spheres'));
+        scene.add(hand);
+
+        hand.addEventListener('pinchstart', () => {
+          // Check proximity to VR Panel buttons or atoms using index tip joint
+          const indexTip = (hand as any).joints?.['index-finger-tip'];
+          if (!indexTip) return;
+          const tipPos = new THREE.Vector3();
+          indexTip.getWorldPosition(tipPos);
+
+          // Check VR panel buttons within 0.25m
+          for (const btn of vrButtonMeshesRef.current) {
+            const btnPos = new THREE.Vector3();
+            btn.getWorldPosition(btnPos);
+            if (tipPos.distanceTo(btnPos) < 0.26) {
+              const action = btn.userData?.vrAction;
+              if (action) executeVRAction(action);
+              return;
+            }
+          }
+
+          // Check nearest atom within 0.35m to grab & move in 3D
+          let closestAtom: any = null;
+          let minD = 0.35;
+          for (const atomMesh of atomMeshesRef.current) {
+            const aPos = new THREE.Vector3();
+            atomMesh.getWorldPosition(aPos);
+            const d = tipPos.distanceTo(aPos);
+            if (d < minD) {
+              minD = d;
+              closestAtom = atomMesh;
+            }
+          }
+          if (closestAtom) {
+            if (vrModeTabRef.current === 'bina') {
+              grabbedAtomRef.current = {
+                nodeId: closestAtom.userData.nodeId,
+                inputSourceObj: indexTip,
+                distance: 0,
+                mesh: closestAtom,
+              };
+            }
+            handleAtomInteract(
+              closestAtom.userData.nodeId,
+              closestAtom.userData.element,
+              closestAtom.userData.isFunctional
+            );
+          }
+        });
+
+        hand.addEventListener('pinchend', () => {
+          if (grabbedAtomRef.current) {
+            const { nodeId, mesh } = grabbedAtomRef.current;
+            const pos = mesh.position;
+            setBuilderNodes((prev) =>
+              prev.map((n) => (n.id === nodeId ? { ...n, x: pos.x, y: pos.y, z: pos.z } : n))
+            );
+            grabbedAtomRef.current = null;
+          }
+        });
+      }
 
       rebuildMoleculeMeshes();
 
@@ -421,22 +763,52 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       };
       window.addEventListener('resize', handleResize);
 
-      // Render Loop (supports both standard 3D Orbit and Stereoscopic VR Split-Screen)
       renderer.setAnimationLoop(() => {
         if (!mounted) return;
-        if (autoRotateRef.current && !isDraggingRef.current && !renderer.xr.isPresenting) {
+        const inXR = renderer.xr.isPresenting;
+
+        // Toggle VR panel & tabletop placement automatically when inside WebXR
+        if (vrPanelGroupRef.current) vrPanelGroupRef.current.visible = inXR;
+        if (vrStatusMeshRef.current) vrStatusMeshRef.current.visible = inXR;
+        if (inXR) {
+          group.position.set(0, 1.35, -2.0);
+          group.scale.setScalar(0.55);
+          grid.position.y = 0;
+
+          // Update grabbed atom position smoothly in 3D space
+          if (grabbedAtomRef.current) {
+            const { inputSourceObj, distance, mesh } = grabbedAtomRef.current;
+            const worldTarget = new THREE.Vector3();
+            if (distance > 0) {
+              tempMatrix.identity().extractRotation(inputSourceObj.matrixWorld);
+              const origin = new THREE.Vector3().setFromMatrixPosition(inputSourceObj.matrixWorld);
+              const dir = new THREE.Vector3(0, 0, -1).applyMatrix4(tempMatrix);
+              worldTarget.copy(origin).addScaledVector(dir, distance);
+            } else {
+              inputSourceObj.getWorldPosition(worldTarget);
+            }
+            group.worldToLocal(worldTarget);
+            mesh.position.copy(worldTarget);
+          }
+        } else {
+          group.position.set(0, 0, 0);
+          group.scale.setScalar(1);
+          grid.position.y = -3.2;
+        }
+
+        if (autoRotateRef.current && !isDraggingRef.current && !inXR) {
           orbitRef.current.theta += 0.0045;
         }
 
         const { theta, phi, radius } = orbitRef.current;
-        if (!renderer.xr.isPresenting) {
+        if (!inXR) {
           camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
           camera.position.y = radius * Math.cos(phi);
           camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
           camera.lookAt(0, 0, 0);
         }
 
-        if (vrStereoRef.current && !renderer.xr.isPresenting) {
+        if (vrStereoRef.current && !inXR) {
           const w = renderer.domElement.clientWidth || 640;
           const h = renderer.domElement.clientHeight || 420;
           renderer.setScissorTest(true);
@@ -445,7 +817,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
           const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
           const origPos = camera.position.clone();
 
-          // Left Eye
           camera.aspect = (w * 0.5) / h;
           camera.updateProjectionMatrix();
           camera.position.copy(origPos).addScaledVector(rightVec, -eyeOffset);
@@ -453,7 +824,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
           renderer.setScissor(0, 0, w * 0.5, h);
           renderer.render(scene, camera);
 
-          // Right Eye
           camera.position.copy(origPos).addScaledVector(rightVec, eyeOffset);
           renderer.setViewport(w * 0.5, 0, w * 0.5, h);
           renderer.setScissor(w * 0.5, 0, w * 0.5, h);
@@ -463,10 +833,12 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
           renderer.setScissorTest(false);
-        } else {
+        } else if (!inXR) {
           const w = renderer.domElement.clientWidth || 640;
           const h = renderer.domElement.clientHeight || 420;
           renderer.setViewport(0, 0, w, h);
+          renderer.render(scene, camera);
+        } else {
           renderer.render(scene, camera);
         }
       });
@@ -480,21 +852,18 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
 
     return () => {
       mounted = false;
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (rendererRef.current) {
         rendererRef.current.setAnimationLoop(null);
         rendererRef.current.dispose();
         rendererRef.current = null;
       }
     };
-  }, [isOpen, rebuildMoleculeMeshes]);
+  }, [isOpen, rebuildMoleculeMeshes, handleAddBuilderAtom, handleResetBuilder, handleAtomInteract]);
 
-  // Rebuild meshes when molecule or builder state updates
   useEffect(() => {
     rebuildMoleculeMeshes();
   }, [rebuildMoleculeMeshes]);
 
-  // Mobile Gyroscope support in Stereo VR mode
   useEffect(() => {
     if (!isOpen || !vrStereoMode) return;
     const handleOrientation = (e: DeviceOrientationEvent) => {
@@ -507,7 +876,7 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     return () => window.removeEventListener('deviceorientation', handleOrientation);
   }, [isOpen, vrStereoMode]);
 
-  // Enter true WebXR Immersive VR Session (for Meta Quest / Pico / VR Headsets)
+  // Enter universal WebXR Immersive VR Session (Pico, Meta Quest, Vision Pro, Vive, SteamVR)
   const handleEnterWebXR = async () => {
     const renderer = rendererRef.current;
     const navAny = navigator as any;
@@ -521,7 +890,7 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       }
       renderer.xr.enabled = true;
       const session = await navAny.xr.requestSession('immersive-vr', {
-        optionalFeatures: ['local-floor', 'bounded-floor'],
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
       });
       session.addEventListener('end', () => setWebXRActive(false));
       await renderer.xr.setSession(session);
@@ -532,7 +901,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
     }
   };
 
-  // Raycast click on 3D atom spheres
   const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (dragMovedRef.current) return;
     const THREE = threeModRef.current;
@@ -555,62 +923,11 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
         element: ElementSymbol;
         isFunctional?: boolean;
       };
-      setSelectedAtomInfo({ id: nodeId, element, isFunctional });
-
-      if (vrModeTab === 'bina') {
-        if (bondStartNodeId === null) {
-          setBondStartNodeId(nodeId);
-        } else if (bondStartNodeId === nodeId) {
-          setBondStartNodeId(null);
-        } else {
-          // Toggle or add bond between bondStartNodeId and nodeId
-          setBuilderBonds((prev) => {
-            const exists = prev.find(
-              (b) =>
-                (b.from === bondStartNodeId && b.to === nodeId) ||
-                (b.from === nodeId && b.to === bondStartNodeId)
-            );
-            if (exists) {
-              return prev.map((b) =>
-                b === exists ? { ...b, order: activeBondOrder } : b
-              );
-            }
-            return [...prev, { from: bondStartNodeId, to: nodeId, order: activeBondOrder }];
-          });
-          setBondStartNodeId(null);
-        }
-      }
+      handleAtomInteract(nodeId, element, isFunctional);
     } else {
       setSelectedAtomInfo(null);
       if (vrModeTab === 'bina') setBondStartNodeId(null);
     }
-  };
-
-  // Add atom in 3D Builder (places neatly in a 3D ring/spiral around origin)
-  const handleAddBuilderAtom = (el: ElementSymbol) => {
-    const angle = nextNodeId * 1.15;
-    const dist = 1.4 + (nextNodeId % 3) * 0.55;
-    const z = ((nextNodeId % 2 === 0 ? 1 : -1) * 0.55);
-    const newNode: Node3D = {
-      id: nextNodeId,
-      element: el,
-      x: Math.cos(angle) * dist,
-      y: Math.sin(angle) * (dist * 0.75),
-      z,
-    };
-    setBuilderNodes((prev) => [...prev, newNode]);
-    setNextNodeId((id) => id + 1);
-  };
-
-  const handleResetBuilder = () => {
-    setBuilderNodes([
-      { id: 1, element: 'C', x: -0.68, y: 0, z: 0 },
-      { id: 2, element: 'C', x: 0.68, y: 0, z: 0 },
-    ]);
-    setBuilderBonds([{ from: 1, to: 2, order: 1 }]);
-    setNextNodeId(3);
-    setBondStartNodeId(null);
-    setBuilderCelebratedId(null);
   };
 
   if (!isOpen) return null;
@@ -630,17 +947,16 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   Sebatian Karbon 3D & VR Explorer
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                  WEBXR + 3D 360°
+                  WEBXR + HAND TRACKING
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Teroka struktur ruang 3D sebatian KSSM & bina molekul dalam persekitaran VR
+                Sokong semua headset VR (Pico, Meta Quest, Vision Pro, PCVR) & pelayar 3D 360°
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Mode Switch */}
             <div className="flex items-center bg-slate-800 rounded-lg p-0.5 border border-slate-700">
               <button
                 type="button"
@@ -755,7 +1071,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               </div>
 
-              {/* Three.js Canvas Mount */}
               <div
                 ref={containerRef}
                 onMouseDown={(e) => {
@@ -791,7 +1106,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 className="w-full h-[380px] sm:h-[450px] cursor-grab active:cursor-grabbing"
               />
 
-              {/* Atom Inspector Pill */}
               {selectedAtomInfo && (
                 <div className="absolute bottom-10 left-3 z-20 bg-slate-900/90 backdrop-blur-md border border-cyan-500/50 rounded-xl px-3 py-2 text-xs">
                   <span className="font-bold text-cyan-300">
@@ -806,10 +1120,9 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               )}
 
-              {/* Bottom Controls Hint */}
               <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/70 text-[10px] text-slate-300 flex items-center gap-1.5 pointer-events-none whitespace-nowrap">
                 <Move3d className="w-3 h-3 text-indigo-400" />
-                <span>Seret untuk pusing 360° · Skrol untuk zum · Klik atom untuk periksa</span>
+                <span>Seret untuk pusing 360° · Skrol untuk zum · Dalam VR: Cubit/Grip untuk gerak atom</span>
               </div>
             </div>
 
@@ -832,11 +1145,10 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
             </div>
           </div>
 
-          {/* RIGHT 4 COLS: Compound Selector & Info OR 3D Builder Controls */}
+          {/* RIGHT 4 COLS */}
           <div className="lg:col-span-4 flex flex-col gap-3">
             {vrModeTab === 'teroka' ? (
               <>
-                {/* Compound Picker from CARBON_COMPOUNDS */}
                 <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
                     <AtomIcon className="w-3.5 h-3.5" />
@@ -872,7 +1184,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   </div>
                 </div>
 
-                {/* Full KSSM Information Card (from carbonStructures.ts) */}
                 <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3.5 space-y-2.5 text-xs">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                     <Info className="w-3.5 h-3.5" />
@@ -906,7 +1217,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                 </div>
               </>
             ) : (
-              /* 3D Builder Controls */
               <>
                 <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -982,7 +1292,6 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   )}
                 </div>
 
-                {/* Real-Time Verification Result */}
                 <div
                   className={`rounded-2xl border p-3 text-xs ${
                     builderMatches.length > 0
