@@ -20,6 +20,7 @@ export interface DailyReport {
   uniqueVisitors: number;
   simulations: Record<string, DailySimStats>;
   fetchedAt: string;
+  cloudReachable?: boolean;
 }
 
 export interface DailyTrendPoint {
@@ -46,6 +47,45 @@ export function getMalaysiaDateStr(offsetDays: number = 0): string {
 
 function toCompactDate(dateStr: string): string {
   return dateStr.replace(/-/g, '');
+}
+
+const LOCAL_DAILY_PREFIX = 'ch_local_daily_v1_';
+
+interface LocalDailyRecord {
+  visits: number;
+  uniqueVisitors: number;
+  simulations: Record<string, DailySimStats>;
+}
+
+function readLocalDaily(dateStr: string): LocalDailyRecord {
+  if (typeof window === 'undefined') {
+    return { visits: 0, uniqueVisitors: 0, simulations: {} };
+  }
+  try {
+    const raw = localStorage.getItem(`${LOCAL_DAILY_PREFIX}${dateStr}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalDailyRecord;
+      return {
+        visits: parsed.visits || 0,
+        uniqueVisitors: parsed.uniqueVisitors || 0,
+        simulations: parsed.simulations || {},
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { visits: 0, uniqueVisitors: 0, simulations: {} };
+}
+
+function mutateLocalDaily(dateStr: string, fn: (rec: LocalDailyRecord) => void): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const rec = readLocalDaily(dateStr);
+    fn(rec);
+    localStorage.setItem(`${LOCAL_DAILY_PREFIX}${dateStr}`, JSON.stringify(rec));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 // Baseline counts representing initial usage records
@@ -261,7 +301,10 @@ class AnalyticsService {
         }
       });
 
-      // Record daily visit
+      // Record daily visit (cloud + local fallback)
+      mutateLocalDaily(todayStr, (rec) => {
+        rec.visits += 1;
+      });
       cloudHit(`ch_d_${compactDate}_visits`);
 
       // Record daily unique visitor (max once per day per browser)
@@ -269,6 +312,9 @@ class AnalyticsService {
         const uniqKey = `ch_daily_uniq_${todayStr}`;
         if (!localStorage.getItem(uniqKey)) {
           localStorage.setItem(uniqKey, '1');
+          mutateLocalDaily(todayStr, (rec) => {
+            rec.uniqueVisitors += 1;
+          });
           cloudHit(`ch_d_${compactDate}_unique`);
         }
       } catch {
@@ -292,7 +338,12 @@ class AnalyticsService {
     this.save(data);
 
     const sKey = sanitizeKey(simId);
-    const compactDate = toCompactDate(getMalaysiaDateStr());
+    const todayStr = getMalaysiaDateStr();
+    const compactDate = toCompactDate(todayStr);
+    mutateLocalDaily(todayStr, (rec) => {
+      if (!rec.simulations[simId]) rec.simulations[simId] = { views: 0, clicks: 0, completed: 0 };
+      rec.simulations[simId].views += 1;
+    });
     cloudHit(`cikguhafreez_v1_view_${sKey}`);
     cloudHit(`ch_d_${compactDate}_v_${sKey}`);
 
@@ -309,7 +360,12 @@ class AnalyticsService {
     this.save(data);
 
     const sKey = sanitizeKey(simId);
-    const compactDate = toCompactDate(getMalaysiaDateStr());
+    const todayStr = getMalaysiaDateStr();
+    const compactDate = toCompactDate(todayStr);
+    mutateLocalDaily(todayStr, (rec) => {
+      if (!rec.simulations[simId]) rec.simulations[simId] = { views: 0, clicks: 0, completed: 0 };
+      rec.simulations[simId].clicks += count;
+    });
     cloudHit(`cikguhafreez_v1_click_${sKey}`);
     cloudHit(CLOUD_KEY_TOTAL_CLICKS);
     cloudHit(`ch_d_${compactDate}_c_${sKey}`);
@@ -327,7 +383,12 @@ class AnalyticsService {
     this.save(data);
 
     const sKey = sanitizeKey(simId);
-    const compactDate = toCompactDate(getMalaysiaDateStr());
+    const todayStr = getMalaysiaDateStr();
+    const compactDate = toCompactDate(todayStr);
+    mutateLocalDaily(todayStr, (rec) => {
+      if (!rec.simulations[simId]) rec.simulations[simId] = { views: 0, clicks: 0, completed: 0 };
+      rec.simulations[simId].completed += 1;
+    });
     cloudHit(`cikguhafreez_v1_done_${sKey}`);
     cloudHit(`ch_d_${compactDate}_x_${sKey}`);
 
@@ -343,12 +404,16 @@ class AnalyticsService {
     const todayStr = getMalaysiaDateStr();
     const isPastDate = dateStr < todayStr;
     const cacheKey = `${DAILY_CACHE_PREFIX}${dateStr}`;
+    const localRec = readLocalDaily(dateStr);
 
     if (isPastDate && !forceRefresh) {
       try {
         const cached = localStorage.getItem(cacheKey);
         if (cached) {
-          return JSON.parse(cached) as DailyReport;
+          const parsed = JSON.parse(cached) as DailyReport;
+          if (parsed.visits > 0 || parsed.uniqueVisitors > 0) {
+            return parsed;
+          }
         }
       } catch {
         // Ignore cache read errors
@@ -361,36 +426,52 @@ class AnalyticsService {
       cloudGet(`ch_d_${compact}_unique`),
     ]);
 
+    const cloudReachable = visitsRaw !== null || uniqueRaw !== null;
     const simulations: Record<string, DailySimStats> = {};
-    const batchSize = 9;
-    for (let i = 0; i < simIds.length; i += batchSize) {
-      const batch = simIds.slice(i, i + batchSize);
-      await Promise.all(
-        batch.map(async (simId) => {
-          const sKey = sanitizeKey(simId);
-          const [v, c, x] = await Promise.all([
-            cloudGet(`ch_d_${compact}_v_${sKey}`),
-            cloudGet(`ch_d_${compact}_c_${sKey}`),
-            cloudGet(`ch_d_${compact}_x_${sKey}`),
-          ]);
-          simulations[simId] = {
-            views: v ?? 0,
-            clicks: c ?? 0,
-            completed: x ?? 0,
-          };
-        })
-      );
+
+    // Only blast per-simulation cloudGet if cloud is actually reachable, otherwise use local fallback immediately
+    if (cloudReachable) {
+      const batchSize = 5;
+      for (let i = 0; i < simIds.length; i += batchSize) {
+        const batch = simIds.slice(i, i + batchSize);
+        await Promise.all(
+          batch.map(async (simId) => {
+            const sKey = sanitizeKey(simId);
+            const [v, c, x] = await Promise.all([
+              cloudGet(`ch_d_${compact}_v_${sKey}`),
+              cloudGet(`ch_d_${compact}_c_${sKey}`),
+              cloudGet(`ch_d_${compact}_x_${sKey}`),
+            ]);
+            const loc = localRec.simulations[simId];
+            simulations[simId] = {
+              views: Math.max(v ?? 0, loc?.views ?? 0),
+              clicks: Math.max(c ?? 0, loc?.clicks ?? 0),
+              completed: Math.max(x ?? 0, loc?.completed ?? 0),
+            };
+          })
+        );
+      }
+    } else {
+      for (const simId of simIds) {
+        const loc = localRec.simulations[simId];
+        simulations[simId] = {
+          views: loc?.views ?? 0,
+          clicks: loc?.clicks ?? 0,
+          completed: loc?.completed ?? 0,
+        };
+      }
     }
 
     const report: DailyReport = {
       date: dateStr,
-      visits: visitsRaw ?? 0,
-      uniqueVisitors: uniqueRaw ?? 0,
+      visits: Math.max(visitsRaw ?? 0, localRec.visits),
+      uniqueVisitors: Math.max(uniqueRaw ?? 0, localRec.uniqueVisitors),
       simulations,
       fetchedAt: new Date().toISOString(),
+      cloudReachable,
     };
 
-    if (isPastDate) {
+    if (isPastDate && cloudReachable) {
       try {
         localStorage.setItem(cacheKey, JSON.stringify(report));
       } catch {
@@ -411,6 +492,7 @@ class AnalyticsService {
     const points = await Promise.all(
       dates.map(async (dateStr) => {
         const compact = toCompactDate(dateStr);
+        const localRec = readLocalDaily(dateStr);
         const [visitsRaw, uniqueRaw] = await Promise.all([
           cloudGet(`ch_d_${compact}_visits`),
           cloudGet(`ch_d_${compact}_unique`),
@@ -419,8 +501,8 @@ class AnalyticsService {
         return {
           date: dateStr,
           label: `${dd}/${mm}`,
-          visits: visitsRaw ?? 0,
-          uniqueVisitors: uniqueRaw ?? 0,
+          visits: Math.max(visitsRaw ?? 0, localRec.visits),
+          uniqueVisitors: Math.max(uniqueRaw ?? 0, localRec.uniqueVisitors),
         };
       })
     );

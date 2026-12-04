@@ -403,6 +403,14 @@ export const AdminAnalyticsModal: React.FC<AdminAnalyticsModalProps> = ({
               </div>
             </div>
 
+            {report?.cloudReachable === false && (
+              <div className="px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2">
+                <span>
+                  <strong>Nota Sambungan Awan:</strong> Pelayan statistik awan (CountAPI) tidak dapat dihubungi buat masa ini. Memaparkan rekod harian tempatan peranti ini.
+                </span>
+              </div>
+            )}
+
             {/* 4 Daily KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
