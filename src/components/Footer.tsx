@@ -101,7 +101,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFeedback, onOpenGuide, onO
               </p>
             </div>
 
-            <div className="space-y-2">
+            <div>
               <button
                 type="button"
                 onClick={onOpenFeedback}
@@ -113,16 +113,6 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFeedback, onOpenGuide, onO
                 </span>
                 <ChevronRight className="w-4 h-4 opacity-70" />
               </button>
-
-              <a
-                href="https://forms.gle/1CDwrQcxfck95Vb17"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-between w-full px-4 py-1.5 rounded-full text-slate-500 hover:text-slate-800 text-[11px] font-medium transition"
-              >
-                <span>Atau buka Google Form asal</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </a>
             </div>
           </div>
 
