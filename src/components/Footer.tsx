@@ -91,13 +91,13 @@ export const Footer: React.FC<FooterProps> = ({ onOpenFeedback, onOpenGuide, onO
             <div className="space-y-2.5">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-pink-600">
                 <MessageSquareQuote className="w-3.5 h-3.5" />
-                <span>Maklum Balas & Spreadsheet</span>
+                <span>Maklum Balas & Cadangan</span>
               </div>
               <h3 className="font-display font-bold text-2xl text-[#1d1d1f]">
                 Bantu Kami Tambah Baik
               </h3>
               <p className="text-[13px] text-[#424245] leading-relaxed">
-                Kongsikan penilaian atau cadangan topik amali baharu. Borang boleh diisi terus secara interaktif dan data disimpan ke dalam spreadsheet.
+                Kongsikan penilaian atau cadangan topik amali baharu secara terus untuk membantu kami menambah baik makmal maya ini.
               </p>
             </div>
 
