@@ -11,7 +11,6 @@ import {
   GraduationCap,
   BookOpen,
   AlertCircle,
-  ExternalLink,
 } from 'lucide-react';
 
 interface FeedbackModalProps {
@@ -56,56 +55,70 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
 
     setIsSubmitting(true);
 
-    // Google Form formResponse endpoint
-    // Form ID: 1FAIpQLSca9aedxZXWInnF1uLXvJO1e8PXVKe3jTDnPpf56ciWm9uYQA
-    const googleFormActionUrl =
-      'https://docs.google.com/forms/d/e/1FAIpQLSca9aedxZXWInnF1uLXvJO1e8PXVKe3jTDnPpf56ciWm9uYQA/formResponse';
+    const trimmedNama = nama.trim();
+    const trimmedSekolah = sekolah.trim();
+    const trimmedPendapat = pendapat.trim();
+    const trimmedCadangan = cadangan.trim() || 'Tiada cadangan tambahan.';
+    const payload = {
+      id: Date.now().toString(),
+      timestamp: new Date().toISOString(),
+      nama: trimmedNama,
+      role,
+      tingkatan: role === 'pelajar' ? tingkatan : 'Guru',
+      sekolah: trimmedSekolah,
+      rating,
+      pendapat: trimmedPendapat,
+      cadangan: trimmedCadangan,
+      sourceUrl: typeof window !== 'undefined' ? window.location.origin : 'Simulasi Kimia',
+    };
 
-    const tingkatanValue = role === 'guru' ? '5' : tingkatan; // Google Form radio expects 1-5
-    const pendapatCombined = `[Peranan: ${role === 'guru' ? 'GURU KIMIA' : `PELAJAR (Tingkatan ${tingkatan})`} | Penilaian: ${rating}/5 ⭐]\n${pendapat.trim()}`;
-
-    const formData = new FormData();
-    formData.append('entry.1138697090', nama.trim()); // Nama
-    formData.append('entry.1706539773', sekolah.trim()); // Sekolah
-    formData.append('entry.30078019', tingkatanValue); // Tingkatan (radio 1-5)
-    formData.append('entry.2112251314', pendapatCombined); // Apa pendapat anda tentang simulasi ini?
-    formData.append('entry.139826562', cadangan.trim() || 'Tiada cadangan tambahan.'); // Cadangan penambahbaikan
-
-    // Also backup to localStorage
+    // Backup to localStorage
     try {
       const existing = JSON.parse(localStorage.getItem('simulasi_feedback_submissions') || '[]');
-      existing.push({
-        id: Date.now().toString(),
-        timestamp: new Date().toISOString(),
-        nama: nama.trim(),
-        role,
-        tingkatan: role === 'pelajar' ? tingkatan : 'Guru',
-        sekolah: sekolah.trim(),
-        rating,
-        pendapat: pendapat.trim(),
-        cadangan: cadangan.trim(),
-      });
+      existing.push(payload);
       localStorage.setItem('simulasi_feedback_submissions', JSON.stringify(existing));
     } catch {
       // Ignore local storage error
     }
 
+    const feedbackEndpoint =
+      (import.meta.env.VITE_FEEDBACK_WEBHOOK_URL || '').trim() ||
+      'https://mytutorkimia.cikguhafreez.my/api/feedback';
+
+    const combinedMessage =
+      trimmedCadangan !== 'Tiada cadangan tambahan.'
+        ? `${trimmedPendapat}\n\nCadangan Penambahbaikan:\n${trimmedCadangan}`
+        : trimmedPendapat;
+
     try {
-      // Post to Google Form directly via fetch in no-cors mode
-      await fetch(googleFormActionUrl, {
+      const res = await fetch(feedbackEndpoint, {
         method: 'POST',
-        mode: 'no-cors',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appName: 'Simulasi Kimia',
+          category: role === 'guru' ? 'Maklum Balas Guru' : 'Maklum Balas Pelajar',
+          senderName: trimmedNama,
+          school: trimmedSekolah,
+          formLevel: role === 'guru' ? 'Guru' : `Tingkatan ${tingkatan}`,
+          rating,
+          chapterLabel: 'Simulasi Kimia SPM',
+          message: combinedMessage,
+        }),
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok === false) {
+        setErrorMessage(data?.error || 'Gagal menghantar maklum balas. Sila cuba sebentar lagi.');
+        setIsSubmitting(false);
+        return;
+      }
 
       setIsSubmitting(false);
       setIsSubmitted(true);
     } catch (err) {
-      // Even if network blocks CORS, the submission often succeeds on the server with no-cors.
-      // But if actual network failure, fallback gracefully
-      console.warn('Google Form direct submission notice:', err);
+      console.warn('Feedback submission notice:', err);
+      setErrorMessage('Ralat rangkaian semasa menghantar maklum balas. Sila cuba semula.');
       setIsSubmitting(false);
-      setIsSubmitted(true);
     }
   };
 
@@ -138,7 +151,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
                 Borang Maklum Balas & Cadangan
               </h3>
               <p className="text-[11px] text-slate-500 font-medium">
-                Data disimpan terus ke dalam spreadsheet rasmi Cikgu Hafreez
+                Kongsikan pandangan anda untuk penambahbaikan simulasi Kimia SPM
               </p>
             </div>
           </div>
@@ -164,7 +177,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
                   Terima Kasih, {nama || 'Pendidik / Pelajar'}!
                 </h4>
                 <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-                  Maklum balas dan penilaian anda telah berjaya dihantar dan direkodkan ke dalam spreadsheet kami.
+                  Maklum balas dan penilaian anda telah berjaya dihantar kepada Cikgu Hafreez.
                   Pandangan anda amat berharga dalam memperkasa kualiti simulasi Kimia SPM!
                 </p>
               </div>
@@ -372,43 +385,31 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose })
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-2 flex items-center justify-between gap-3">
-                <a
-                  href="https://forms.gle/1CDwrQcxfck95Vb17"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1 transition"
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
                 >
-                  <span>Buka Google Form Luaran</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition cursor-pointer"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="px-6 py-2.5 rounded-full bg-[#0071e3] hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Menyimpan...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Hantar ke Spreadsheet</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-6 py-2.5 rounded-full bg-[#0071e3] hover:bg-blue-600 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>Menghantar...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Hantar Maklum Balas</span>
+                    </>
+                  )}
+                </button>
               </div>
             </form>
           )}

@@ -13,6 +13,12 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { analytics } from '../services/analytics';
+import {
+  checkWebXRSupport,
+  startWebXRSession,
+  formatWebXRError,
+  XRRefSpaceType,
+} from '../utils/webxr';
 
 const SIM_ID = 'penukaran-ion-ferum';
 
@@ -427,7 +433,9 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [pouringApparatusId, setPouringApparatusId] = useState<string | null>(null);
   const [vrStereoMode, setVrStereoMode] = useState<boolean>(false);
   const [webXRSupported, setWebXRSupported] = useState<boolean>(false);
+  const [webXRReason, setWebXRReason] = useState<string>('');
   const [webXRActive, setWebXRActive] = useState<boolean>(false);
+  const [webXRError, setWebXRError] = useState<string | null>(null);
   const [hoveredApparatus, setHoveredApparatus] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -459,6 +467,8 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const vrStereoRef = useRef<boolean>(vrStereoMode);
   const currentIonRef = useRef<IonState>(currentIon);
   const pourTriggeredRef = useRef<boolean>(false);
+  const xrRefSpaceTypeRef = useRef<XRRefSpaceType>('local-floor');
+  const triggerPourReactionRef = useRef<(appId: string) => void>(() => {});
 
   useEffect(() => {
     vrStereoRef.current = vrStereoMode;
@@ -470,13 +480,11 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   useEffect(() => {
     if (!isOpen) return;
-    const navAny = navigator as any;
-    if (navAny?.xr?.isSessionSupported) {
-      navAny.xr
-        .isSessionSupported('immersive-vr')
-        .then((supported: boolean) => setWebXRSupported(supported))
-        .catch(() => setWebXRSupported(false));
-    }
+    setWebXRError(null);
+    checkWebXRSupport().then(({ supported, reason }) => {
+      setWebXRSupported(supported);
+      setWebXRReason(reason || '');
+    });
   }, [isOpen]);
 
   const triggerPourReaction = useCallback((appId: string) => {
@@ -656,8 +664,13 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 100);
       cameraRef.current = camera;
 
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+      renderer.xr.enabled = true;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
       renderer.setSize(width, height);
       rendererRef.current = renderer;
 
@@ -987,9 +1000,15 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
             new THREE.Vector3(0, 0, 0),
             new THREE.Vector3(0, 0, -4),
           ]),
-          new THREE.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.75 })
+          new THREE.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.8 })
         );
         controller.add(line);
+        const reticle = new THREE.Mesh(
+          new THREE.SphereGeometry(0.016, 10, 10),
+          new THREE.MeshBasicMaterial({ color: '#facc15' })
+        );
+        reticle.position.set(0, 0, -1.65);
+        controller.add(reticle);
         scene.add(controller);
 
         const tryGrabWithController = () => {
@@ -1071,6 +1090,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
       const handleResize = () => {
         if (!container || !rendererRef.current || !cameraRef.current) return;
+        if (rendererRef.current.xr?.isPresenting) return;
         const w = container.clientWidth || 640;
         const h = container.clientHeight || 440;
         cameraRef.current.aspect = w / h;
@@ -1084,7 +1104,8 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         const inXR = renderer.xr.isPresenting;
 
         if (inXR) {
-          benchGroup.position.set(0, 1.05, -1.65);
+          const yBench = xrRefSpaceTypeRef.current === 'local' ? -0.30 : 1.05;
+          benchGroup.position.set(0, yBench, -1.65);
           benchGroup.scale.setScalar(0.46);
         } else {
           benchGroup.position.set(0, 0, 0);
@@ -1112,7 +1133,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           }
           if (overMouth && !pourTriggeredRef.current) {
             pourTriggeredRef.current = true;
-            triggerPourReaction(id);
+            triggerPourReactionRef.current(id);
           }
         } else if (pourZoneRingRef.current && !draggedApparatusRef.current) {
           pourZoneRingRef.current.material.opacity = 0.0;
@@ -1171,12 +1192,18 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
     return () => {
       mounted = false;
       if (rendererRef.current) {
+        const activeSession = rendererRef.current.xr?.getSession?.();
+        if (activeSession) activeSession.end().catch(() => {});
         rendererRef.current.setAnimationLoop(null);
         rendererRef.current.dispose();
         rendererRef.current = null;
       }
     };
-  }, [isOpen, triggerPourReaction]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    triggerPourReactionRef.current = triggerPourReaction;
+  }, [triggerPourReaction]);
 
   useEffect(() => {
     if (dropletGroupRef.current) {
@@ -1186,8 +1213,8 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const handleEnterWebXR = async () => {
     const renderer = rendererRef.current;
-    const navAny = navigator as any;
-    if (!renderer || !navAny?.xr) return;
+    if (!renderer) return;
+    setWebXRError(null);
     try {
       if (webXRActive) {
         const session = renderer.xr.getSession();
@@ -1195,16 +1222,14 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         setWebXRActive(false);
         return;
       }
-      renderer.xr.enabled = true;
-      const session = await navAny.xr.requestSession('immersive-vr', {
-        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-      });
+      const { session, referenceSpaceType } = await startWebXRSession(renderer);
+      xrRefSpaceTypeRef.current = referenceSpaceType;
       session.addEventListener('end', () => setWebXRActive(false));
-      await renderer.xr.setSession(session);
       setWebXRActive(true);
       analytics.recordSimulationClick(SIM_ID, 3);
-    } catch {
+    } catch (err) {
       setWebXRActive(false);
+      setWebXRError(formatWebXRError(err));
     }
   };
 
@@ -1335,20 +1360,29 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
 
           <div className="flex items-center gap-2">
-            {webXRSupported && (
-              <button
-                type="button"
-                onClick={handleEnterWebXR}
-                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
-              >
-                <Glasses className="w-3.5 h-3.5" />
-                <span>{webXRActive ? 'Keluar WebXR' : 'Masuk VR (WebXR)'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleEnterWebXR}
+              disabled={!webXRSupported && !webXRActive}
+              title={
+                webXRSupported
+                  ? 'Lancarkan mod VR penuh (Pico Browser, Meta Quest, WebXR)'
+                  : webXRReason || 'WebXR hanya tersedia pada pelayar VR (Pico / Quest)'
+              }
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-md transition ${
+                webXRSupported || webXRActive
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white cursor-pointer hover:brightness-110'
+                  : 'bg-slate-800/80 text-slate-400 border border-slate-700 cursor-not-allowed'
+              }`}
+            >
+              <Glasses className="w-3.5 h-3.5" />
+              <span>{webXRActive ? 'Keluar VR' : 'Masuk VR (Pico / Headset)'}</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setVrStereoMode((v) => !v)}
+              title="Mod Stereo Cardboard (Skrin belah dua untuk telefon)"
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
                 vrStereoMode
                   ? 'bg-indigo-600 text-white border-indigo-400 shadow-lg'
@@ -1356,7 +1390,7 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
               }`}
             >
               <Glasses className="w-3.5 h-3.5" />
-              <span>{vrStereoMode ? 'Mod VR Aktif' : 'Mod VR'}</span>
+              <span>{vrStereoMode ? 'Stereo Aktif' : 'Mod Stereo'}</span>
             </button>
 
             <button
@@ -1378,6 +1412,19 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </button>
           </div>
         </div>
+
+        {webXRError && (
+          <div className="px-4 sm:px-6 py-2 bg-rose-950/90 border-b border-rose-700/60 text-rose-200 text-xs flex items-center justify-between gap-2">
+            <span>{webXRError}</span>
+            <button
+              type="button"
+              onClick={() => setWebXRError(null)}
+              className="text-rose-300 hover:text-white font-bold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {/* Main Content Grid */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
