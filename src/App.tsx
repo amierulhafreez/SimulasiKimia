@@ -495,7 +495,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-white text-[#1d1d1f] flex flex-col justify-between selection:bg-[#0071e3] selection:text-white">
+    <div className="min-h-screen min-h-[100dvh] bg-white text-[#1d1d1f] flex flex-col justify-between selection:bg-[#0071e3] selection:text-white">
       <div>
         {/* Sticky Apple Frosted Glass Navbar */}
         <Header
@@ -518,7 +518,7 @@ export const App: React.FC = () => {
               <span>MRSM Bagan Datuk · Kami Nak Kimia A+</span>
             </div>
 
-            <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-[58px] leading-[1.06] tracking-[-0.03em] text-[#1d1d1f]">
+            <h1 className="font-display font-bold text-[32px] sm:text-5xl lg:text-[58px] leading-[1.08] sm:leading-[1.06] tracking-[-0.03em] text-[#1d1d1f]">
               Makmal Maya Kimia.
               <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#0071e3] via-[#4f46e5] to-[#059669]">
@@ -774,7 +774,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveFormTab('all')}
                 className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                   activeFormTab === 'all'
-                    ? 'liquid-glass-btn text-[#1d1d1f]'
+                    ? 'liquid-glass-dark text-white'
                     : 'text-[#424245] hover:text-[#1d1d1f] hover:bg-white/40'
                 }`}
               >

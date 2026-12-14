@@ -21,7 +21,7 @@ export const Header: React.FC<Props> = ({
       aria-label="Navigasi utama"
       className="sticky top-0 z-40 w-full apple-glass border-b border-white/60 shadow-[0_4px_24px_rgba(15,23,42,0.04)] transition-shadow overflow-x-clip"
     >
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-5 lg:px-6 h-12 sm:h-14 flex items-center justify-between gap-2">
+      <div className="max-w-7xl 2xl:max-w-[1440px] mx-auto px-2 sm:px-5 lg:px-6 h-12 sm:h-14 flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Left: Minimal Brand */}
         <button
           type="button"

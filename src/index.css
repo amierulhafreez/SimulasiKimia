@@ -5,27 +5,64 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     overflow-x: clip;
+    max-width: 100%;
+  }
+
+  /* Skala automatik untuk Smartboard, Smart Monitor & Smart TV (1080p/2K/4K) */
+  @media (min-width: 1920px) {
+    html {
+      font-size: 17px;
+    }
+  }
+  @media (min-width: 2560px) {
+    html {
+      font-size: 19px;
+    }
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Plus Jakarta Sans', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Plus Jakarta Sans', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     background-color: #ffffff;
     color: #1d1d1f;
+    min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: clip;
+    max-width: 100%;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   h1, h2, h3, h4, .font-display {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Outfit', 'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Outfit', 'Plus Jakarta Sans', 'Segoe UI', Roboto, Arial, sans-serif;
     letter-spacing: -0.025em;
   }
 
   button, a, [role="button"], input, select, textarea {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2.5px solid #0071e3;
+    outline-offset: 2px;
+  }
+
+  img, video, canvas {
+    max-width: 100%;
+  }
+
+  svg {
+    shape-rendering: geometricPrecision;
   }
 }
 
@@ -40,6 +77,19 @@
   background: rgba(29, 29, 31, 0.74);
   backdrop-filter: saturate(200%) blur(24px);
   -webkit-backdrop-filter: saturate(200%) blur(24px);
+}
+
+/* Fallback jelas untuk Smart TV / pelayar lama tanpa backdrop-filter */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .apple-glass,
+  .liquid-glass-bar,
+  .liquid-glass-btn {
+    background-color: rgba(255, 255, 255, 0.95) !important;
+  }
+  .apple-glass-dark,
+  .liquid-glass-dark {
+    background-color: rgba(29, 29, 31, 0.94) !important;
+  }
 }
 
 /* Apple Liquid Glass Button & Dock System */
