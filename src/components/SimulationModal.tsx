@@ -201,7 +201,7 @@ export const SimulationModal: React.FC<Props> = ({ simulation, onClose, onOpenGu
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/65 animate-in fade-in duration-150"
       onClick={onClose}
     >
       <div
@@ -252,8 +252,8 @@ export const SimulationModal: React.FC<Props> = ({ simulation, onClose, onOpenGu
           </div>
         </div>
 
-        {/* Scrollable Body (Smooth iOS/Android scrolling & no horizontal overflow) */}
-        <div className="p-3 sm:p-5 overflow-y-auto overflow-x-hidden overscroll-contain space-y-4 bg-[#fcfdff] [-webkit-overflow-scrolling:touch]">
+        {/* Scrollable Body (Smooth iOS/Android scrolling & allows panning when zoomed in) */}
+        <div className="p-3 sm:p-5 overflow-y-auto overflow-x-auto overscroll-contain space-y-4 bg-[#fcfdff] [-webkit-overflow-scrolling:touch]">
           {renderSimulationContent()}
         </div>
       </div>

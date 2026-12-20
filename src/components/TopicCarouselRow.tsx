@@ -37,9 +37,16 @@ export const TopicCarouselRow: React.FC<TopicCarouselRowProps> = ({
     syncScrollButtons();
     const el = trackRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(syncScrollButtons);
+    let rafId = 0;
+    const ro = new ResizeObserver(() => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(syncScrollButtons);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
   }, [items.length]);
 
   const handleSlide = (direction: -1 | 1) => {

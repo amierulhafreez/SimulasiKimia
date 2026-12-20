@@ -8,8 +8,6 @@
     text-rendering: optimizeLegibility;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    overflow-x: clip;
-    max-width: 100%;
   }
 
   /* Skala automatik untuk Smartboard, Smart Monitor & Smart TV (1080p/2K/4K) */
@@ -30,8 +28,6 @@
     color: #1d1d1f;
     min-height: 100vh;
     min-height: 100dvh;
-    overflow-x: clip;
-    max-width: 100%;
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
@@ -66,17 +62,17 @@
   }
 }
 
-/* Apple glassmorphism & studio elevation */
+/* Apple glassmorphism & studio elevation (ringan & lancar semasa zoom) */
 .apple-glass {
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: saturate(200%) blur(24px);
-  -webkit-backdrop-filter: saturate(200%) blur(24px);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(160%) blur(12px);
+  -webkit-backdrop-filter: saturate(160%) blur(12px);
 }
 
 .apple-glass-dark {
-  background: rgba(29, 29, 31, 0.74);
-  backdrop-filter: saturate(200%) blur(24px);
-  -webkit-backdrop-filter: saturate(200%) blur(24px);
+  background: rgba(29, 29, 31, 0.86);
+  backdrop-filter: saturate(160%) blur(12px);
+  -webkit-backdrop-filter: saturate(160%) blur(12px);
 }
 
 /* Fallback jelas untuk Smart TV / pelayar lama tanpa backdrop-filter */
@@ -94,15 +90,15 @@
 
 /* Apple Liquid Glass Button & Dock System */
 .liquid-glass-bar {
-  background-color: rgba(255, 255, 255, 0.54);
+  background-color: rgba(255, 255, 255, 0.78);
   background-image: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.65) 0%,
-    rgba(255, 255, 255, 0.22) 55%,
-    rgba(255, 255, 255, 0.38) 100%
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0.35) 55%,
+    rgba(255, 255, 255, 0.5) 100%
   );
-  backdrop-filter: blur(22px) saturate(210%) brightness(1.03);
-  -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.03);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.92),
@@ -112,21 +108,19 @@
 }
 
 .liquid-glass-btn {
-  background-color: rgba(255, 255, 255, 0.52);
+  background-color: rgba(255, 255, 255, 0.86);
   background-image: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.25) 48%,
-    rgba(255, 255, 255, 0.08) 54%,
-    rgba(255, 255, 255, 0.34) 100%
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.55) 48%,
+    rgba(255, 255, 255, 0.35) 54%,
+    rgba(255, 255, 255, 0.65) 100%
   );
-  backdrop-filter: blur(18px) saturate(210%) brightness(1.04);
-  -webkit-backdrop-filter: blur(18px) saturate(210%) brightness(1.04);
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(15, 23, 42, 0.1);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
     inset 0 -1.5px 2px rgba(15, 23, 42, 0.06),
-    0 6px 18px -4px rgba(15, 23, 42, 0.14),
+    0 6px 18px -4px rgba(15, 23, 42, 0.12),
     0 1px 3px rgba(15, 23, 42, 0.06);
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 0.25s ease,
@@ -149,16 +143,14 @@
 }
 
 .liquid-glass-blue {
-  background-color: rgba(0, 113, 227, 0.78);
+  background-color: rgba(0, 113, 227, 0.92);
   background-image: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.32) 0%,
     rgba(255, 255, 255, 0.08) 48%,
     rgba(0, 0, 0, 0.04) 54%,
     rgba(255, 255, 255, 0.16) 100%
   );
-  backdrop-filter: blur(18px) saturate(200%);
-  -webkit-backdrop-filter: blur(18px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.42);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.65),
@@ -184,16 +176,14 @@
 }
 
 .liquid-glass-emerald {
-  background-color: rgba(5, 150, 105, 0.8);
+  background-color: rgba(5, 150, 105, 0.92);
   background-image: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.3) 0%,
     rgba(255, 255, 255, 0.08) 48%,
     rgba(0, 0, 0, 0.04) 54%,
     rgba(255, 255, 255, 0.14) 100%
   );
-  backdrop-filter: blur(18px) saturate(200%);
-  -webkit-backdrop-filter: blur(18px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.42);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
@@ -210,16 +200,14 @@
 }
 
 .liquid-glass-dark {
-  background-color: rgba(29, 29, 31, 0.74);
+  background-color: rgba(29, 29, 31, 0.9);
   background-image: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.05) 48%,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.04) 48%,
     rgba(0, 0, 0, 0.12) 54%,
-    rgba(255, 255, 255, 0.12) 100%
+    rgba(255, 255, 255, 0.1) 100%
   );
-  backdrop-filter: blur(18px) saturate(200%);
-  -webkit-backdrop-filter: blur(18px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.26);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
@@ -264,12 +252,11 @@
   transform: translateY(14px) scale(0.99);
   transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1),
               transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
 }
 
 .apple-reveal.is-visible {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

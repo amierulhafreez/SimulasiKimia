@@ -643,6 +643,8 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
+    let removeResize: (() => void) | null = null;
+    let resizeRaf = 0;
 
     const initThree = async () => {
       const container = containerRef.current;
@@ -1089,15 +1091,19 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
       }
 
       const handleResize = () => {
-        if (!container || !rendererRef.current || !cameraRef.current) return;
-        if (rendererRef.current.xr?.isPresenting) return;
-        const w = container.clientWidth || 640;
-        const h = container.clientHeight || 440;
-        cameraRef.current.aspect = w / h;
-        cameraRef.current.updateProjectionMatrix();
-        rendererRef.current.setSize(w, h);
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          if (!container || !rendererRef.current || !cameraRef.current) return;
+          if (rendererRef.current.xr?.isPresenting) return;
+          const w = container.clientWidth || 640;
+          const h = container.clientHeight || 440;
+          cameraRef.current.aspect = w / h;
+          cameraRef.current.updateProjectionMatrix();
+          rendererRef.current.setSize(w, h);
+        });
       };
       window.addEventListener('resize', handleResize);
+      removeResize = () => window.removeEventListener('resize', handleResize);
 
       renderer.setAnimationLoop((timeMs: number) => {
         if (!mounted) return;
@@ -1184,13 +1190,14 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
         }
       });
 
-      return () => window.removeEventListener('resize', handleResize);
     };
 
     initThree();
 
     return () => {
       mounted = false;
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      removeResize?.();
       if (rendererRef.current) {
         const activeSession = rendererRef.current.xr?.getSession?.();
         if (activeSession) activeSession.end().catch(() => {});
@@ -1484,6 +1491,8 @@ export const IronIonVRModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 onMouseUp={handlePointerUp}
                 onMouseLeave={handlePointerUp}
                 onWheel={(e) => {
+                  if (e.ctrlKey || e.metaKey) return;
+                  e.stopPropagation();
                   orbitRef.current.radius = Math.max(
                     4.2,
                     Math.min(11, orbitRef.current.radius + e.deltaY * 0.005)

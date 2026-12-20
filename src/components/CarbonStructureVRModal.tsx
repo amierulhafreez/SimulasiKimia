@@ -517,6 +517,8 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
+    let removeResize: (() => void) | null = null;
+    let resizeRaf = 0;
 
     const initThree = async () => {
       const container = containerRef.current;
@@ -776,15 +778,19 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
       rebuildMoleculeMeshesRef.current();
 
       const handleResize = () => {
-        if (!container || !rendererRef.current || !cameraRef.current) return;
-        if (rendererRef.current.xr?.isPresenting) return;
-        const w = container.clientWidth || 640;
-        const h = container.clientHeight || 420;
-        cameraRef.current.aspect = w / h;
-        cameraRef.current.updateProjectionMatrix();
-        rendererRef.current.setSize(w, h);
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => {
+          if (!container || !rendererRef.current || !cameraRef.current) return;
+          if (rendererRef.current.xr?.isPresenting) return;
+          const w = container.clientWidth || 640;
+          const h = container.clientHeight || 420;
+          cameraRef.current.aspect = w / h;
+          cameraRef.current.updateProjectionMatrix();
+          rendererRef.current.setSize(w, h);
+        });
       };
       window.addEventListener('resize', handleResize);
+      removeResize = () => window.removeEventListener('resize', handleResize);
 
       renderer.setAnimationLoop(() => {
         if (!mounted) return;
@@ -873,15 +879,14 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
         }
       });
 
-      return () => {
-        window.removeEventListener('resize', handleResize);
-      };
     };
 
     initThree();
 
     return () => {
       mounted = false;
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      removeResize?.();
       if (rendererRef.current) {
         const activeSession = rendererRef.current.xr?.getSession?.();
         if (activeSession) activeSession.end().catch(() => {});
@@ -1161,6 +1166,8 @@ export const CarbonStructureVRModal: React.FC<Props> = ({ isOpen, onClose }) => 
                   isDraggingRef.current = false;
                 }}
                 onWheel={(e) => {
+                  if (e.ctrlKey || e.metaKey) return;
+                  e.stopPropagation();
                   orbitRef.current.radius = Math.max(
                     3.5,
                     Math.min(14, orbitRef.current.radius + e.deltaY * 0.006)
