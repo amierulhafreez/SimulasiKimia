@@ -86,7 +86,7 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'Kukus air digunakan untuk memanaskan naftalena secara sekata dan selamat.',
     ],
     videoUrl: '/videos/t4-b2-lengkung-naftalena.mp4',
-    videoDuration: '0:52',
+    videoDuration: '1:22',
     relatedSimulationIds: ['pemanasan-dan-penyejukkan-naftalena'],
     simulatorType: 'atom',
   },
