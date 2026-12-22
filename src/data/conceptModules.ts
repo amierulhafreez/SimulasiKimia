@@ -67,7 +67,7 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'Sifat fizik (ketumpatan, takat lebur, takat didih) berbeza kerana jisim atom berbeza.',
     ],
     videoUrl: '/videos/t4-b2-proton-nukleon-isotop.mp4',
-    videoDuration: '1:00',
+    videoDuration: '1:06',
     relatedSimulationIds: [],
     simulatorType: 'atom',
   },
