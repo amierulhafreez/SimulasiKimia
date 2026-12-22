@@ -48,7 +48,7 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'Elektron valens pada petala paling luar menentukan sifat kimia unsur.',
     ],
     videoUrl: '/videos/t4-b2-zarah-subatom.mp4',
-    videoDuration: '1:09',
+    videoDuration: '1:30',
     relatedSimulationIds: ['keadaan-zarah-jirim'],
     simulatorType: 'atom',
   },
