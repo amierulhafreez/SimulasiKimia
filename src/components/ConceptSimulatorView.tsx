@@ -642,6 +642,124 @@ const PolymerSoapConceptSim: React.FC = () => {
   );
 };
 
+const WaterAcidAlkaliConceptSim: React.FC = () => {
+  const [substance, setSubstance] = useState<'acid' | 'alkali'>('acid');
+  const [solvent, setSolvent] = useState<'water' | 'dry'>('water');
+
+  const isIonised = solvent === 'water';
+  const litmusColor =
+    !isIonised
+      ? substance === 'acid'
+        ? '#3b82f6' // kekal biru
+        : '#ef4444' // kekal merah
+      : substance === 'acid'
+      ? '#ef4444' // biru -> merah
+      : '#3b82f6'; // merah -> biru
+
+  return (
+    <div className="space-y-3.5 text-xs">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setSubstance('acid')}
+          className={`px-3 py-1.5 rounded-full font-bold cursor-pointer ${
+            substance === 'acid' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Asid (HCl / CH₃COOH)
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubstance('alkali')}
+          className={`px-3 py-1.5 rounded-full font-bold cursor-pointer ${
+            substance === 'alkali' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Alkali (NH₃ / NaOH)
+        </button>
+        <button
+          type="button"
+          onClick={() => setSolvent(solvent === 'water' ? 'dry' : 'water')}
+          className={`px-3 py-1.5 rounded-full font-bold cursor-pointer ${
+            solvent === 'water'
+              ? 'bg-emerald-600 text-white'
+              : 'bg-amber-100 text-amber-900 border border-amber-300'
+          }`}
+        >
+          Pelarut: {solvent === 'water' ? 'Air (H₂O)' : 'Tanpa Air / Metilbenzena'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center p-4 rounded-2xl bg-slate-950 text-white border border-slate-800">
+        <div className="flex flex-col items-center">
+          <svg viewBox="0 0 180 140" className="w-44 h-36">
+            {/* Beaker */}
+            <path d="M40 25 L40 120 Q40 128 48 128 L132 128 Q140 128 140 120 L140 25" fill="none" stroke="#94a3b8" strokeWidth={2.5} />
+            <rect x={42} y={55} width={96} height={71} rx={4} fill={isIonised ? '#0ea5e933' : '#f59e0b22'} />
+            {/* Litmus Strip */}
+            <rect x={83} y={15} width={14} height={72} rx={2} fill={litmusColor} stroke="#ffffff" strokeWidth={1} />
+            {/* Particles: ions vs neutral molecules */}
+            {isIonised ? (
+              <>
+                <circle cx={60} cy={80} r={8} fill={substance === 'acid' ? '#f43f5e' : '#38bdf8'} />
+                <text x={60} y={83} textAnchor="middle" fill="#fff" fontSize={7} fontWeight="bold">
+                  {substance === 'acid' ? 'H⁺' : 'OH⁻'}
+                </text>
+                <circle cx={120} cy={95} r={8} fill={substance === 'acid' ? '#f43f5e' : '#38bdf8'} />
+                <text x={120} y={98} textAnchor="middle" fill="#fff" fontSize={7} fontWeight="bold">
+                  {substance === 'acid' ? 'H⁺' : 'OH⁻'}
+                </text>
+                <circle cx={72} cy={112} r={8} fill="#64748b" />
+                <text x={72} y={115} textAnchor="middle" fill="#fff" fontSize={7} fontWeight="bold">
+                  {substance === 'acid' ? 'Cl⁻' : 'Na⁺'}
+                </text>
+              </>
+            ) : (
+              <>
+                <rect x={50} y={76} width={28} height={14} rx={7} fill="#94a3b8" />
+                <text x={64} y={86} textAnchor="middle" fill="#0f172a" fontSize={7} fontWeight="bold">
+                  {substance === 'acid' ? 'HCl' : 'NH₃'}
+                </text>
+                <rect x={102} y={98} width={28} height={14} rx={7} fill="#94a3b8" />
+                <text x={116} y={108} textAnchor="middle" fill="#0f172a" fontSize={7} fontWeight="bold">
+                  {substance === 'acid' ? 'HCl' : 'NH₃'}
+                </text>
+              </>
+            )}
+          </svg>
+          <span className="text-[11px] font-mono text-slate-300">
+            Kertas Litmus {substance === 'acid' ? 'Biru' : 'Merah'}:{' '}
+            <strong className={isIonised ? 'text-emerald-400' : 'text-amber-300'}>
+              {!isIonised
+                ? 'Tiada perubahan warna'
+                : substance === 'acid'
+                ? 'Biru → Merah'
+                : 'Merah → Biru'}
+            </strong>
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          <div className="font-bold text-sm text-sky-300">
+            {isIonised
+              ? substance === 'acid'
+                ? '✓ Pengionan Berlaku: Ion H⁺ Terhasil'
+                : '✓ Pengionan Berlaku: Ion OH⁻ Terhasil'
+              : '✗ Tiada Air: Kekal Sebagai Molekul Neutral'}
+          </div>
+          <p className="text-slate-300 leading-relaxed">
+            {isIonised
+              ? substance === 'acid'
+                ? 'Air membolehkan molekul asid mengion untuk menghasilkan ion hidrogen (H⁺) yang bebas bergerak — inilah yang menukarkan kertas litmus biru kepada merah.'
+                : 'Air membolehkan alkali mengion untuk menghasilkan ion hidroksida (OH⁻) — inilah yang menukarkan kertas litmus merah kepada biru.'
+              : 'Tanpa air (atau dalam pelarut organik seperti metilbenzena/propanon), tiada pengionan berlaku. Tiada ion H⁺ atau OH⁻ dihasilkan, maka sifat asid/alkali tidak ditunjukkan.'}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const ConceptSimulatorView: React.FC<{ concept: ConceptModule }> = ({ concept }) => {
   switch (concept.simulatorType) {
     case 'atom':
@@ -654,6 +772,8 @@ export const ConceptSimulatorView: React.FC<{ concept: ConceptModule }> = ({ con
       return <BondingConceptSim />;
     case 'acid-ph':
       return <AcidPhConceptSim />;
+    case 'water-acid-alkali':
+      return <WaterAcidAlkaliConceptSim />;
     case 'collision':
       return <CollisionConceptSim />;
     case 'alloy':

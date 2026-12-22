@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { SIMULATIONS_DATA } from './data/simulations';
-import { CONCEPT_MODULES, ConceptModule, getEffectiveVideoUrl } from './data/conceptModules';
+import { CONCEPT_MODULES, ConceptModule } from './data/conceptModules';
 import { FormLevel, SimulationAnalytics, SimulationItem } from './types/simulation';
 import { analytics } from './services/analytics';
 import { Header } from './components/Header';
@@ -903,7 +903,7 @@ export const App: React.FC = () => {
                     {CONCEPT_MODULES.filter(
                       (c) => conceptFormFilter === 'all' || c.form === conceptFormFilter
                     ).map((concept) => {
-                      const hasVideo = Boolean(getEffectiveVideoUrl(concept));
+                      const hasVideo = Boolean(concept.videoUrl && concept.videoUrl.trim());
                       return (
                         <button
                           key={concept.id}

@@ -7,7 +7,7 @@ export interface ConceptModule {
   summary: string;
   keyFormula: string;
   keyNotes: string[];
-  videoUrl: string; // Boleh diisi pautan YouTube, Google Drive, atau MP4
+  videoUrl: string; // Laluan video MP4 rasmi Cikgu Hafreez (cth: /videos/...)
   videoDuration?: string;
   relatedSimulationIds: string[];
   simulatorType:
@@ -16,6 +16,7 @@ export interface ConceptModule {
     | 'periodic'
     | 'bonding'
     | 'acid-ph'
+    | 'water-acid-alkali'
     | 'collision'
     | 'alloy'
     | 'redox'
@@ -23,83 +24,6 @@ export interface ConceptModule {
     | 'carbon'
     | 'thermo'
     | 'polymer-soap';
-}
-
-export interface ParsedVideoSource {
-  kind: 'youtube' | 'gdrive' | 'mp4' | 'external' | 'none';
-  embedUrl: string;
-  rawUrl: string;
-}
-
-const STORAGE_KEY = 'simulasi_kimia_concept_videos_v1';
-
-export function parseVideoUrl(rawUrl?: string): ParsedVideoSource {
-  const url = (rawUrl || '').trim();
-  if (!url) {
-    return { kind: 'none', embedUrl: '', rawUrl: '' };
-  }
-
-  // YouTube (watch, youtu.be, shorts, embed)
-  const ytMatch = url.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/
-  );
-  if (ytMatch && ytMatch[1]) {
-    return {
-      kind: 'youtube',
-      embedUrl: `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0`,
-      rawUrl: url,
-    };
-  }
-
-  // Google Drive (/file/d/<ID>/view or ?id=<ID>)
-  const gdFileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-  const gdOpenMatch = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
-  const gdId = gdFileMatch?.[1] || gdOpenMatch?.[1];
-  if (gdId) {
-    return {
-      kind: 'gdrive',
-      embedUrl: `https://drive.google.com/file/d/${gdId}/preview`,
-      rawUrl: url,
-    };
-  }
-
-  // Direct HTML5 video
-  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
-    return { kind: 'mp4', embedUrl: url, rawUrl: url };
-  }
-
-  return { kind: 'external', embedUrl: url, rawUrl: url };
-}
-
-export function getSavedVideoOverrides(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function saveConceptVideoOverride(conceptId: string, url: string): Record<string, string> {
-  const current = getSavedVideoOverrides();
-  const trimmed = url.trim();
-  if (trimmed) {
-    current[conceptId] = trimmed;
-  } else {
-    delete current[conceptId];
-  }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // ignore storage quota errors
-  }
-  return current;
-}
-
-export function getEffectiveVideoUrl(concept: ConceptModule, overrides?: Record<string, string>): string {
-  const map = overrides || getSavedVideoOverrides();
-  return (map[concept.id] !== undefined ? map[concept.id] : concept.videoUrl) || '';
 }
 
 export function findConceptForSimulation(simId: string): ConceptModule | undefined {
@@ -209,6 +133,25 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'garam-tak-terlarutkan',
     ],
     simulatorType: 'acid-ph',
+  },
+  {
+    id: 'konsep-peranan-air-asid-alkali',
+    title: 'Peranan Air dalam Menentukan Sifat Asid & Alkali',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 6',
+    chapter: 'Bab 6: Asid, Bes dan Garam',
+    summary:
+      'Ketahui mengapa asid dan alkali hanya menunjukkan sifat keasidan atau kealkalian dengan kehadiran air — tanpa air, tiada pengionan berlaku untuk menghasilkan ion H⁺ atau ion OH⁻.',
+    keyFormula: 'Dengan Air: HCl + H₂O → H₃O⁺ / H⁺(ak) + Cl⁻(ak)  |  Tanpa Air: Kekal molekul neutral',
+    keyNotes: [
+      'Asid etanoik glasial (kering) dan gas HCl dalam metilbenzena kekal sebagai molekul neutral dan tidak menukarkan kertas litmus biru.',
+      'Dengan kehadiran air, asid mengion menghasilkan ion hidrogen (H⁺) yang menukarkan kertas litmus biru kepada merah.',
+      'Alkali (seperti NaOH atau NH₃) hanya menunjukkan sifat alkali (litmus merah → biru) apabila larut dalam air untuk menghasilkan ion hidroksida (OH⁻).',
+    ],
+    videoUrl: '/videos/peranan-air-asid-alkali.mp4',
+    videoDuration: '1–2 min',
+    relatedSimulationIds: ['pentitratan-asid-alkali', 'penyediaan-larutan-piawai'],
+    simulatorType: 'water-acid-alkali',
   },
   {
     id: 'konsep-kadar-perlanggaran',
