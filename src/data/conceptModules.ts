@@ -93,17 +93,54 @@ export const CONCEPT_MODULES: ConceptModule[] = [
 
   // Bab 3: Konsep Mol, Formula dan Persamaan Kimia
   {
-    id: 't4-b3-mol-jisim-zarah',
-    title: 'Hubungan Mol, Jisim Molar & Bilangan Zarah (Nₐ)',
+    id: 't4-b3-jar-jmr-jfr',
+    title: 'Konsep Mol: JAR, JMR dan JFR',
     form: 'Tingkatan 4',
     babCode: 'T4 · Bab 3',
     chapter: 'Bab 3: Konsep Mol, Formula dan Persamaan Kimia',
     summary:
-      'Kuasai penukaran pantas antara bilangan mol (n), jisim bahan (g), dan bilangan zarah menggunakan Pemalar Avogadro (Nₐ = 6.02 × 10²³).',
-    keyFormula: 'n = Jisim / Jisim Molar  |  n = Bilangan Zarah / (6.02 × 10²³)',
+      'Fahami maksud Jisim Atom Relatif (JAR), Jisim Molekul Relatif (JMR), dan Jisim Formula Relatif (JFR) berdasarkan piawai karbon-12 serta cara mengiranya.',
+    keyFormula: 'JMR = Σ JAR atom dalam molekul  |  JFR = Σ JAR ion/unsur dalam formula sebatian ion',
     keyNotes: [
-      'Jisim molar sesuatu bahan dalam g mol⁻¹ bersamaan nilai JAR/JMR bahan tersebut.',
-      'Pastikan bezakan jenis zarah: atom (logam/gas adi), molekul (kovalen), atau ion (sebatian ion).',
+      'Jisim Atom Relatif (JAR) membandingkan jisim purata satu atom unsur dengan 1/12 jisim satu atom karbon-12.',
+      'Gunakan JMR untuk bahan kovalen (cth: H₂O, CO₂) dan JFR untuk sebatian ion (cth: NaCl, CaCO₃).',
+      'Nilai JAR, JMR, dan JFR tidak mempunyai unit.',
+    ],
+    videoUrl: '',
+    videoDuration: '≤ 90s',
+    relatedSimulationIds: [],
+    simulatorType: 'mol',
+  },
+  {
+    id: 't4-b3-mol-bilangan-zarah',
+    title: 'Mol dan Bilangan Zarah',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 3',
+    chapter: 'Bab 3: Konsep Mol, Formula dan Persamaan Kimia',
+    summary:
+      'Kuasai penukaran antara bilangan mol (n) dan bilangan zarah (atom, molekul, atau ion) menggunakan Pemalar Avogadro (Nₐ = 6.02 × 10²³ mol⁻¹).',
+    keyFormula: 'Bilangan Zarah = n × Nₐ   (Nₐ = 6.02 × 10²³ mol⁻¹)',
+    keyNotes: [
+      '1 mol sebarang bahan mengandungi 6.02 × 10²³ zarah.',
+      'Pastikan kenal pasti jenis zarah: atom (logam/gas adi), molekul (sebatian kovalen), atau ion (sebatian ion).',
+    ],
+    videoUrl: '',
+    videoDuration: '≤ 90s',
+    relatedSimulationIds: [],
+    simulatorType: 'mol',
+  },
+  {
+    id: 't4-b3-mol-jisim',
+    title: 'Mol dan Jisim',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 3',
+    chapter: 'Bab 3: Konsep Mol, Formula dan Persamaan Kimia',
+    summary:
+      'Tukar antara bilangan mol (n) dan jisim bahan (g) dengan tepat menggunakan nilai Jisim Molar (g mol⁻¹).',
+    keyFormula: 'n = Jisim (g) / Jisim Molar (g mol⁻¹)',
+    keyNotes: [
+      'Nilai Jisim Molar (g mol⁻¹) adalah sama secara berangka dengan JAR, JMR, atau JFR bahan tersebut.',
+      'Pastikan unit jisim dalam gram (g) sebelum membahagikan dengan Jisim Molar.',
     ],
     videoUrl: '',
     videoDuration: '≤ 90s',
@@ -112,13 +149,13 @@ export const CONCEPT_MODULES: ConceptModule[] = [
   },
   {
     id: 't4-b3-mol-isipadu-gas',
-    title: 'Mol & Isi Padu Molar Gas (24 dm³ bilik vs 22.4 dm³ STP)',
+    title: 'Mol dan Isi Padu Gas',
     form: 'Tingkatan 4',
     babCode: 'T4 · Bab 3',
     chapter: 'Bab 3: Konsep Mol, Formula dan Persamaan Kimia',
     summary:
       'Fahami syarat menggunakan isi padu molar 24 dm³ mol⁻¹ (keadaan bilik) dan 22.4 dm³ mol⁻¹ (STP) untuk pengiraan gas sahaja.',
-    keyFormula: 'n = Isi Padu Gas (dm³) / Vₘ   (Vₘ = 24 bilik | 22.4 STP)',
+    keyFormula: 'n = Isi Padu Gas (dm³) / Vₘ   (Vₘ = 24 dm³ mol⁻¹ bilik | 22.4 dm³ mol⁻¹ STP)',
     keyNotes: [
       'Rumus ini hanya sah untuk bahan dalam keadaan GAS sahaja.',
       'Tukar unit cm³ kepada dm³ dengan membahagikan nilai dengan 1000.',
