@@ -28,24 +28,18 @@ import {
   getCompoundsForSeriesAndN,
 } from '../data/homologousStudioData';
 
+import {
+  BuilderElement,
+  GraphAtom as BuilderAtom,
+  GraphBond as BuilderBond,
+  MAX_VALENCY,
+  analyzeBuiltCompound,
+  usedValencyOf,
+} from '../utils/iupacNamer';
+
 const SIM_ID = 'formula-struktur-karbon';
 
-type BuilderElement = 'C' | 'H' | 'O' | 'Cl' | 'Br';
 type AttachChoice = 'H' | 'C' | 'OH' | 'DBL_O' | 'BRIDGE_O' | 'Cl' | 'Br';
-
-interface BuilderAtom {
-  id: string;
-  element: BuilderElement;
-  x: number;
-  y: number;
-}
-
-interface BuilderBond {
-  id: string;
-  from: string;
-  to: string;
-  order: 1 | 2 | 3;
-}
 
 interface OpenSlot {
   atomId: string;
@@ -64,42 +58,12 @@ interface LogEntry {
   state: string;
 }
 
-const MAX_VALENCY: Record<BuilderElement, number> = {
-  C: 4,
-  O: 2,
-  H: 1,
-  Cl: 1,
-  Br: 1,
-};
-
-const ATOM_MASS: Record<BuilderElement, number> = {
-  C: 12,
-  H: 1,
-  O: 16,
-  Cl: 35.5,
-  Br: 80,
-};
-
 const ROLE_COLOR_MAP: Record<IupacPart['role'], string> = {
   alkyl: 'text-rose-600 bg-rose-50 border-rose-200',
   root: 'text-[#0071e3] bg-blue-50 border-blue-200',
   locant: 'text-amber-700 bg-amber-50 border-amber-200',
   suffix: 'text-emerald-700 bg-emerald-50 border-emerald-200',
 };
-
-const subNum = (num: number) =>
-  num <= 1
-    ? ''
-    : String(num)
-        .split('')
-        .map((d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])
-        .join('');
-
-function usedValencyOf(atomId: string, bonds: BuilderBond[]): number {
-  return bonds
-    .filter((b) => b.from === atomId || b.to === atomId)
-    .reduce((acc, b) => acc + b.order, 0);
-}
 
 function getOpenSlots(atoms: BuilderAtom[], bonds: BuilderBond[]): OpenSlot[] {
   const slots: OpenSlot[] = [];
@@ -138,101 +102,6 @@ function getOpenSlots(atoms: BuilderAtom[], bonds: BuilderBond[]): OpenSlot[] {
     }
   }
   return slots;
-}
-
-function identifyBuilderCompound(atoms: BuilderAtom[], bonds: BuilderBond[]) {
-  const counts: Record<BuilderElement, number> = { C: 0, H: 0, O: 0, Cl: 0, Br: 0 };
-  for (const a of atoms) counts[a.element] += 1;
-
-  const totalMass =
-    counts.C * ATOM_MASS.C +
-    counts.H * ATOM_MASS.H +
-    counts.O * ATOM_MASS.O +
-    counts.Cl * ATOM_MASS.Cl +
-    counts.Br * ATOM_MASS.Br;
-  const carbonMassPct = totalMass > 0 ? +(((counts.C * 12) / totalMass) * 100).toFixed(1) : 0;
-
-  const formula = [
-    counts.C ? `C${subNum(counts.C)}` : '',
-    counts.H ? `H${subNum(counts.H)}` : '',
-    counts.O ? `O${subNum(counts.O)}` : '',
-    counts.Cl ? `Cl${subNum(counts.Cl)}` : '',
-    counts.Br ? `Br${subNum(counts.Br)}` : '',
-  ].join('') || '—';
-
-  const openArms = atoms.reduce(
-    (sum, a) => sum + Math.max(0, MAX_VALENCY[a.element] - usedValencyOf(a.id, bonds)),
-    0
-  );
-
-  // Simple recognition for common complete SPM compounds
-  const hasDoubleCC = bonds.some((b) => {
-    const a = atoms.find((x) => x.id === b.from);
-    const c = atoms.find((x) => x.id === b.to);
-    return b.order === 2 && a?.element === 'C' && c?.element === 'C';
-  });
-  const hasTripleCC = bonds.some((b) => {
-    const a = atoms.find((x) => x.id === b.from);
-    const c = atoms.find((x) => x.id === b.to);
-    return b.order === 3 && a?.element === 'C' && c?.element === 'C';
-  });
-  const hasDoubleCO = bonds.some((b) => {
-    const a = atoms.find((x) => x.id === b.from);
-    const c = atoms.find((x) => x.id === b.to);
-    return b.order === 2 && ((a?.element === 'C' && c?.element === 'O') || (a?.element === 'O' && c?.element === 'C'));
-  });
-
-  const roots = ['', 'Met', 'Et', 'Prop', 'But', 'Pent', 'Heks'];
-  const root = roots[counts.C] || `C${counts.C}`;
-  let guessedName = 'Struktur Tersuai';
-  let guessedType = 'Binaan Bebas';
-
-  if (atoms.length > 0 && openArms === 0 && counts.C >= 1) {
-    if (counts.Cl + counts.Br > 0) {
-      guessedName = counts.Cl > 0 ? `Kloro${root.toLowerCase()}ana` : `Bromo${root.toLowerCase()}ana`;
-      guessedType = 'Sebatian Haloalkana';
-    } else if (counts.O === 0) {
-      if (hasTripleCC) {
-        guessedName = `${root}una`;
-        guessedType = 'Alkuna (Tak Tepu)';
-      } else if (hasDoubleCC) {
-        guessedName = `${root}ena`;
-        guessedType = 'Alkena (Tak Tepu)';
-      } else if (counts.H === 2 * counts.C + 2) {
-        guessedName = `${root}ana`;
-        guessedType = 'Alkana (Tepu)';
-      }
-    } else if (counts.O === 1 && !hasDoubleCO) {
-      guessedName = `${root}anol`;
-      guessedType = 'Alkohol (–OH)';
-    } else if (counts.O === 2 && hasDoubleCO) {
-      // Check if any O is bonded to 2 carbons (ester) vs C and H (acid)
-      const isEster = atoms.some((a) => {
-        if (a.element !== 'O') return false;
-        const cNeighbors = bonds
-          .filter((b) => b.from === a.id || b.to === a.id)
-          .map((b) => atoms.find((x) => x.id === (b.from === a.id ? b.to : b.from)))
-          .filter((n) => n?.element === 'C');
-        return cNeighbors.length >= 2;
-      });
-      if (isEster) {
-        guessedName = `Ester (${formula})`;
-        guessedType = 'Ester (–COO–)';
-      } else {
-        guessedName = `Asid ${root.toLowerCase()}anoik`;
-        guessedType = 'Asid Karboksilik (–COOH)';
-      }
-    }
-  }
-
-  return {
-    formula,
-    totalMass: +totalMass.toFixed(1),
-    carbonMassPct,
-    openArms,
-    guessedName,
-    guessedType,
-  };
 }
 
 const BoilingPointChart: React.FC<{
@@ -482,7 +351,7 @@ export const CarbonStructureBuilderLab: React.FC = () => {
   const activeCompound = compounds[Math.min(isomerIdx, compounds.length - 1)] || compounds[0];
 
   const openSlots = useMemo(() => getOpenSlots(bAtoms, bBonds), [bAtoms, bBonds]);
-  const builderInfo = useMemo(() => identifyBuilderCompound(bAtoms, bBonds), [bAtoms, bBonds]);
+  const builderInfo = useMemo(() => analyzeBuiltCompound(bAtoms, bBonds), [bAtoms, bBonds]);
 
   const handleSelectSeries = (nextSeries: HomologousSeriesId) => {
     const nextMeta = SERIES_META[nextSeries];
@@ -636,8 +505,8 @@ export const CarbonStructureBuilderLab: React.FC = () => {
           }
         : {
             id: `build_${Date.now()}`,
-            seriesLabel: 'Binaan',
-            name: builderInfo.guessedName,
+            seriesLabel: builderInfo.series,
+            name: builderInfo.name,
             formula: builderInfo.formula,
             bp: 0,
             carbonPct: builderInfo.carbonMassPct,
@@ -744,7 +613,7 @@ export const CarbonStructureBuilderLab: React.FC = () => {
             ) : (
               <>
                 <div className="text-base font-display font-bold text-white leading-tight">
-                  {builderInfo.guessedName}
+                  {builderInfo.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
                   <span className="px-2 py-0.5 rounded-lg bg-white/10 text-sky-300 font-bold">
@@ -766,8 +635,18 @@ export const CarbonStructureBuilderLab: React.FC = () => {
                     <div className="font-mono font-bold text-white">{builderInfo.totalMass} g mol⁻¹</div>
                   </div>
                   <div className="p-2 rounded-xl bg-white/5 border border-white/10">
-                    <div className="text-slate-400">Kategori</div>
-                    <div className="font-bold text-sky-300 truncate">{builderInfo.guessedType}</div>
+                    <div className="text-slate-400">Siri Homolog</div>
+                    <div className="font-bold text-sky-300 truncate">{builderInfo.series}</div>
+                  </div>
+                </div>
+                <div className="text-[10.5px] text-slate-300 space-y-0.5 pt-0.5">
+                  <div>
+                    <span className="text-slate-400">Formula Am:</span>{' '}
+                    <span className="font-mono text-amber-300">{builderInfo.generalFormula}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400">Kumpulan:</span>{' '}
+                    <span className="text-emerald-300">{builderInfo.functionalGroup}</span>
                   </div>
                 </div>
                 <div className="pt-1 space-y-1">
