@@ -905,57 +905,117 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {activeConcepts.filter(
+                  {(() => {
+                    const filtered = activeConcepts.filter(
                       (c) => conceptFormFilter === 'all' || c.form === conceptFormFilter
-                    ).map((concept) => {
-                      const videoViews = analyticsData.simulations[`video-${concept.id}`]?.views || 0;
+                    );
+                    if (filtered.length === 0) {
                       return (
-                        <button
-                          key={concept.id}
-                          type="button"
-                          onClick={() => setSelectedConcept(concept)}
-                          className="text-left bg-white border border-black/[0.06] rounded-[24px] p-5 apple-bento-shadow apple-bento-shadow-hover flex flex-col justify-between gap-4 cursor-pointer"
-                        >
-                          <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                                  concept.form === 'Tingkatan 4'
-                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                }`}
-                              >
-                                {concept.babCode}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                {concept.videoDuration && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 tabular-nums">
-                                    {concept.videoDuration}
-                                  </span>
-                                )}
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
-                                  <Eye className="w-3 h-3" />
-                                  {videoViews.toLocaleString()}
-                                </span>
-                              </div>
-                            </div>
-                            <h3 className="font-display font-bold text-base text-[#1d1d1f] leading-snug">
-                              {concept.title}
-                            </h3>
-                            <p className="text-xs text-[#6e6e73] line-clamp-2 leading-relaxed">
-                              {concept.summary}
-                            </p>
-                          </div>
-
-                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#0071e3]">
-                            <span>Tonton Video &amp; Simulasi Konsep</span>
-                            <ChevronRight className="w-4 h-4" />
-                          </div>
-                        </button>
+                        <div className="rounded-2xl bg-white/80 border border-dashed border-slate-300 px-6 py-10 text-center text-sm text-[#6e6e73]">
+                          Belum ada video diterbitkan untuk {conceptFormFilter} buat masa ini.
+                        </div>
                       );
-                    })}
-                  </div>
+                    }
+                    const groups: Array<{
+                      key: string;
+                      form: ConceptModule['form'];
+                      babCode: string;
+                      chapter: string;
+                      items: ConceptModule[];
+                    }> = [];
+                    filtered.forEach((c) => {
+                      const key = `${c.form}::${c.chapter}`;
+                      const existing = groups.find((g) => g.key === key);
+                      if (existing) {
+                        existing.items.push(c);
+                      } else {
+                        groups.push({
+                          key,
+                          form: c.form,
+                          babCode: c.babCode,
+                          chapter: c.chapter,
+                          items: [c],
+                        });
+                      }
+                    });
+                    return (
+                      <div className="space-y-8">
+                        {groups.map((group) => (
+                          <div key={group.key} className="space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-black/[0.06]">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                    group.form === 'Tingkatan 4'
+                                      ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                  }`}
+                                >
+                                  {group.babCode}
+                                </span>
+                                <h3 className="font-display font-bold text-base sm:text-lg text-[#1d1d1f] truncate">
+                                  {group.chapter}
+                                </h3>
+                              </div>
+                              <span className="text-[11px] font-semibold text-[#6e6e73] bg-white border border-black/[0.06] px-2.5 py-0.5 rounded-full tabular-nums shrink-0">
+                                {group.items.length} video
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                              {group.items.map((concept) => {
+                                const videoViews = analyticsData.simulations[`video-${concept.id}`]?.views || 0;
+                                return (
+                                  <button
+                                    key={concept.id}
+                                    type="button"
+                                    onClick={() => setSelectedConcept(concept)}
+                                    className="text-left bg-white border border-black/[0.06] rounded-[24px] p-5 apple-bento-shadow apple-bento-shadow-hover flex flex-col justify-between gap-4 cursor-pointer"
+                                  >
+                                    <div className="space-y-2.5">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span
+                                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                            concept.form === 'Tingkatan 4'
+                                              ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                          }`}
+                                        >
+                                          {concept.babCode}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          {concept.videoDuration && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 tabular-nums">
+                                              {concept.videoDuration}
+                                            </span>
+                                          )}
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                                            <Eye className="w-3 h-3" />
+                                            {videoViews.toLocaleString()}
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <h4 className="font-display font-bold text-base text-[#1d1d1f] leading-snug">
+                                        {concept.title}
+                                      </h4>
+                                      <p className="text-xs text-[#6e6e73] line-clamp-2 leading-relaxed">
+                                        {concept.summary}
+                                      </p>
+                                    </div>
+
+                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#0071e3]">
+                                      <span>Tonton Video &amp; Simulasi Konsep</span>
+                                      <ChevronRight className="w-4 h-4" />
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </section>
               )}
             </div>
