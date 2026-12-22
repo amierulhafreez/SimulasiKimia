@@ -1,23 +1,27 @@
 import React, { useEffect } from 'react';
-import { X, Sparkles, ArrowUpRight } from 'lucide-react';
+import { X, Sparkles, ArrowUpRight, Eye } from 'lucide-react';
 import { ConceptModule } from '../data/conceptModules';
 import { SIMULATIONS_DATA } from '../data/simulations';
+import { analytics } from '../services/analytics';
 import { VideoConceptPanel } from './VideoConceptPanel';
 
 interface ConceptModalProps {
   concept: ConceptModule | null;
+  viewCount?: number;
   onClose: () => void;
   onLaunchSimulationById: (simId: string) => void;
 }
 
 export const ConceptModal: React.FC<ConceptModalProps> = ({
   concept,
+  viewCount = 0,
   onClose,
   onLaunchSimulationById,
 }) => {
   useEffect(() => {
     if (concept) {
       document.body.style.overflow = 'hidden';
+      analytics.recordSimulationView(`video-${concept.id}`);
     } else {
       document.body.style.overflow = 'unset';
     }
@@ -63,14 +67,20 @@ export const ConceptModal: React.FC<ConceptModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup konsep"
-            className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-700 flex items-center justify-center transition border border-slate-300 cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold tabular-nums">
+              <Eye className="w-3.5 h-3.5" />
+              {viewCount.toLocaleString()} tontonan
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup konsep"
+              className="w-8 h-8 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-700 flex items-center justify-center transition border border-slate-300 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

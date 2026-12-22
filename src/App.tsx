@@ -31,6 +31,7 @@ import {
   BookOpen,
   Calculator,
   ChevronRight,
+  Eye,
   Glasses,
   Hand,
   HelpCircle,
@@ -181,6 +182,11 @@ export const App: React.FC = () => {
   const [selectedT4Topic, setSelectedT4Topic] = useState<string>('all');
   const [selectedT5Topic, setSelectedT5Topic] = useState<string>('all');
   const [conceptFormFilter, setConceptFormFilter] = useState<'all' | FormLevel>('all');
+  const activeConcepts = useMemo(
+    () => CONCEPT_MODULES.filter((c) => Boolean(c.videoUrl && c.videoUrl.trim())),
+    []
+  );
+
   const [selectedConcept, setSelectedConcept] = useState<ConceptModule | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -847,7 +853,7 @@ export const App: React.FC = () => {
                     activeFormTab === 'konsep' ? 'bg-white/25 text-white' : 'bg-black/[0.06] text-[#424245]'
                   }`}
                 >
-                  {CONCEPT_MODULES.length}
+                  {activeConcepts.length}
                 </span>
               </button>
             </div>
@@ -876,7 +882,7 @@ export const App: React.FC = () => {
                       <h2 className="font-display font-bold text-3xl sm:text-4xl text-[#1d1d1f] tracking-tight">
                         Video &amp; Simulasi Konsep{' '}
                         <span className="text-base sm:text-lg font-medium text-[#6e6e73]">
-                          ({CONCEPT_MODULES.length} Topik)
+                          ({activeConcepts.length} Video)
                         </span>
                       </h2>
                     </div>
@@ -900,10 +906,10 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {CONCEPT_MODULES.filter(
+                    {activeConcepts.filter(
                       (c) => conceptFormFilter === 'all' || c.form === conceptFormFilter
                     ).map((concept) => {
-                      const hasVideo = Boolean(concept.videoUrl && concept.videoUrl.trim());
+                      const videoViews = analyticsData.simulations[`video-${concept.id}`]?.views || 0;
                       return (
                         <button
                           key={concept.id}
@@ -922,16 +928,17 @@ export const App: React.FC = () => {
                               >
                                 {concept.babCode}
                               </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 ${
-                                  hasVideo
-                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                    : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                <PlayCircle className="w-3 h-3" />
-                                {hasVideo ? 'Video Aktif' : 'Simulasi + Video'}
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                {concept.videoDuration && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 tabular-nums">
+                                    {concept.videoDuration}
+                                  </span>
+                                )}
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                                  <Eye className="w-3 h-3" />
+                                  {videoViews.toLocaleString()}
+                                </span>
+                              </div>
                             </div>
                             <h3 className="font-display font-bold text-base text-[#1d1d1f] leading-snug">
                               {concept.title}
@@ -942,7 +949,7 @@ export const App: React.FC = () => {
                           </div>
 
                           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#0071e3]">
-                            <span>Buka Video &amp; Simulasi Konsep</span>
+                            <span>Tonton Video &amp; Simulasi Konsep</span>
                             <ChevronRight className="w-4 h-4" />
                           </div>
                         </button>
@@ -1011,6 +1018,7 @@ export const App: React.FC = () => {
       {/* Video & Concept Modal */}
       <ConceptModal
         concept={selectedConcept}
+        viewCount={selectedConcept ? analyticsData.simulations[`video-${selectedConcept.id}`]?.views || 0 : 0}
         onClose={() => setSelectedConcept(null)}
         onLaunchSimulationById={handleLaunchById}
       />
