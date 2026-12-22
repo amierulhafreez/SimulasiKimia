@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { SIMULATIONS_DATA } from './data/simulations';
+import { CONCEPT_MODULES, ConceptModule, getEffectiveVideoUrl } from './data/conceptModules';
 import { FormLevel, SimulationAnalytics, SimulationItem } from './types/simulation';
 import { analytics } from './services/analytics';
 import { Header } from './components/Header';
@@ -7,6 +8,7 @@ import { AppleHeroShowcase } from './components/AppleHeroShowcase';
 import { SimulationCard } from './components/SimulationCard';
 import { TopicCarouselRow } from './components/TopicCarouselRow';
 import { SimulationModal } from './components/SimulationModal';
+import { ConceptModal } from './components/ConceptModal';
 import { TeacherErphSection } from './components/TeacherErphSection';
 import { Footer } from './components/Footer';
 
@@ -33,6 +35,7 @@ import {
   Hand,
   HelpCircle,
   Layers,
+  PlayCircle,
   Search,
   Sparkles,
   X,
@@ -174,9 +177,11 @@ export const App: React.FC = () => {
     }
     return false;
   });
-  const [activeFormTab, setActiveFormTab] = useState<'all' | FormLevel>('all');
+  const [activeFormTab, setActiveFormTab] = useState<'all' | FormLevel | 'konsep'>('all');
   const [selectedT4Topic, setSelectedT4Topic] = useState<string>('all');
   const [selectedT5Topic, setSelectedT5Topic] = useState<string>('all');
+  const [conceptFormFilter, setConceptFormFilter] = useState<'all' | FormLevel>('all');
+  const [selectedConcept, setSelectedConcept] = useState<ConceptModule | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const heroRef = useRef<HTMLElement | null>(null);
@@ -184,6 +189,7 @@ export const App: React.FC = () => {
   const catalogRef = useRef<HTMLElement | null>(null);
   const t4Ref = useRef<HTMLElement | null>(null);
   const t5Ref = useRef<HTMLElement | null>(null);
+  const konsepRef = useRef<HTMLElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -291,7 +297,7 @@ export const App: React.FC = () => {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleNavigateSection = (section: 'hero' | 'bento' | 't4' | 't5') => {
+  const handleNavigateSection = (section: 'hero' | 'bento' | 't4' | 't5' | 'konsep') => {
     if (section === 'hero') {
       scrollToElement(heroRef.current);
       return;
@@ -310,6 +316,12 @@ export const App: React.FC = () => {
       setSearchQuery('');
       setActiveFormTab('Tingkatan 5');
       window.setTimeout(() => scrollToElement(t5Ref.current ?? catalogRef.current), 60);
+      return;
+    }
+    if (section === 'konsep') {
+      setSearchQuery('');
+      setActiveFormTab('konsep');
+      window.setTimeout(() => scrollToElement(konsepRef.current ?? catalogRef.current), 60);
     }
   };
 
@@ -818,6 +830,26 @@ export const App: React.FC = () => {
                   {t5Count}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveFormTab('konsep')}
+                className={`px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  activeFormTab === 'konsep'
+                    ? 'bg-rose-600 text-white shadow-sm'
+                    : 'text-[#424245] hover:text-rose-700 hover:bg-rose-50/70'
+                }`}
+              >
+                <PlayCircle className="w-3.5 h-3.5" />
+                <span>Video &amp; Konsep</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                    activeFormTab === 'konsep' ? 'bg-white/25 text-white' : 'bg-black/[0.06] text-[#424245]'
+                  }`}
+                >
+                  {CONCEPT_MODULES.length}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -826,6 +858,99 @@ export const App: React.FC = () => {
             <div className="space-y-12">
               {(activeFormTab === 'all' || activeFormTab === 'Tingkatan 4') && renderT4Section()}
               {(activeFormTab === 'all' || activeFormTab === 'Tingkatan 5') && renderT5Section()}
+
+              {/* Video Penerangan & Simulasi Konsep Kimia Section */}
+              {(activeFormTab === 'all' || activeFormTab === 'konsep') && (
+                <section
+                  ref={konsepRef}
+                  id="video-konsep"
+                  data-testid="section-video-konsep"
+                  className="scroll-mt-20 rounded-[32px] p-6 sm:p-10 bg-gradient-to-br from-rose-50/70 via-white to-blue-50/70 border border-black/[0.06] space-y-7"
+                >
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-black/[0.07]">
+                    <div className="space-y-2">
+                      <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-rose-600">
+                        <PlayCircle className="w-3.5 h-3.5" />
+                        <span>Video Penerangan &amp; Konsep Teras KSSM</span>
+                      </div>
+                      <h2 className="font-display font-bold text-3xl sm:text-4xl text-[#1d1d1f] tracking-tight">
+                        Video &amp; Simulasi Konsep{' '}
+                        <span className="text-base sm:text-lg font-medium text-[#6e6e73]">
+                          ({CONCEPT_MODULES.length} Topik)
+                        </span>
+                      </h2>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {(['all', 'Tingkatan 4', 'Tingkatan 5'] as const).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setConceptFormFilter(lvl)}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                            conceptFormFilter === lvl
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-white text-[#1d1d1f]/80 border border-black/[0.07] hover:border-black/20'
+                          }`}
+                        >
+                          {lvl === 'all' ? 'Semua' : lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {CONCEPT_MODULES.filter(
+                      (c) => conceptFormFilter === 'all' || c.form === conceptFormFilter
+                    ).map((concept) => {
+                      const hasVideo = Boolean(getEffectiveVideoUrl(concept));
+                      return (
+                        <button
+                          key={concept.id}
+                          type="button"
+                          onClick={() => setSelectedConcept(concept)}
+                          className="text-left bg-white border border-black/[0.06] rounded-[24px] p-5 apple-bento-shadow apple-bento-shadow-hover flex flex-col justify-between gap-4 cursor-pointer"
+                        >
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  concept.form === 'Tingkatan 4'
+                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                }`}
+                              >
+                                {concept.babCode}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 ${
+                                  hasVideo
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                <PlayCircle className="w-3 h-3" />
+                                {hasVideo ? 'Video Aktif' : 'Simulasi + Video'}
+                              </span>
+                            </div>
+                            <h3 className="font-display font-bold text-base text-[#1d1d1f] leading-snug">
+                              {concept.title}
+                            </h3>
+                            <p className="text-xs text-[#6e6e73] line-clamp-2 leading-relaxed">
+                              {concept.summary}
+                            </p>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-[#0071e3]">
+                            <span>Buka Video &amp; Simulasi Konsep</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
             </div>
           ) : (
             <div className="space-y-6">
@@ -881,6 +1006,13 @@ export const App: React.FC = () => {
         simulation={selectedSimulation}
         onClose={() => setSelectedSimulation(null)}
         onOpenGuide={() => setShowGuideModal(true)}
+      />
+
+      {/* Video & Concept Modal */}
+      <ConceptModal
+        concept={selectedConcept}
+        onClose={() => setSelectedConcept(null)}
+        onLaunchSimulationById={handleLaunchById}
       />
 
       {/* Analytics Modal */}

@@ -5,7 +5,7 @@ interface Props {
   totalVisitors: number;
   onOpenAnalytics: () => void;
   onOpenGuide: () => void;
-  onNavigateSection: (section: 'hero' | 'bento' | 't4' | 't5') => void;
+  onNavigateSection: (section: 'hero' | 'bento' | 't4' | 't5' | 'konsep') => void;
   onFocusSearch: () => void;
 }
 
@@ -70,6 +70,13 @@ export const Header: React.FC<Props> = ({
             className="hover:text-[#0071e3] transition cursor-pointer whitespace-nowrap"
           >
             Tingkatan 5
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateSection('konsep')}
+            className="hover:text-rose-600 transition cursor-pointer whitespace-nowrap text-rose-600/90 font-semibold"
+          >
+            Video & Konsep
           </button>
           <a
             href="https://www.erphkimia.com"

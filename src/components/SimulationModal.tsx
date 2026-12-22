@@ -1,7 +1,9 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { SimulationItem } from '../types/simulation';
 import { analytics } from '../services/analytics';
-import { X, Sparkles, BookOpen, FlaskConical, HelpCircle } from 'lucide-react';
+import { X, Sparkles, BookOpen, FlaskConical, HelpCircle, PlayCircle } from 'lucide-react';
+import { findConceptForSimulation } from '../data/conceptModules';
+import { VideoConceptPanel } from './VideoConceptPanel';
 
 interface Props {
   simulation: SimulationItem | null;
@@ -134,6 +136,13 @@ const SimulationLoadingFallback: React.FC = () => (
 );
 
 export const SimulationModal: React.FC<Props> = ({ simulation, onClose, onOpenGuide }) => {
+  const [modalTab, setModalTab] = useState<'makmal' | 'konsep'>('makmal');
+  const relatedConcept = simulation ? findConceptForSimulation(simulation.id) : undefined;
+
+  useEffect(() => {
+    setModalTab('makmal');
+  }, [simulation?.id]);
+
   useEffect(() => {
     if (simulation) {
       analytics.recordSimulationView(simulation.id);
@@ -252,9 +261,42 @@ export const SimulationModal: React.FC<Props> = ({ simulation, onClose, onOpenGu
           </div>
         </div>
 
+        {relatedConcept && (
+          <div className="px-4 sm:px-5 py-2 border-b border-slate-100 bg-white flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setModalTab('makmal')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                modalTab === 'makmal'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              <span>Makmal Maya</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('konsep')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                modalTab === 'konsep'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200/70'
+              }`}
+            >
+              <PlayCircle className="w-3.5 h-3.5" />
+              <span>Video & Konsep Kimia</span>
+            </button>
+          </div>
+        )}
+
         {/* Scrollable Body (Smooth iOS/Android scrolling & allows panning when zoomed in) */}
         <div className="p-3 sm:p-5 overflow-y-auto overflow-x-auto overscroll-contain space-y-4 bg-[#fcfdff] [-webkit-overflow-scrolling:touch]">
-          {renderSimulationContent()}
+          {modalTab === 'konsep' && relatedConcept ? (
+            <VideoConceptPanel concept={relatedConcept} />
+          ) : (
+            renderSimulationContent()
+          )}
         </div>
       </div>
     </div>
