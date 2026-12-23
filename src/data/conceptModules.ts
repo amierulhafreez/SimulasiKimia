@@ -217,7 +217,7 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'Tindak balas dengan air menghasilkan larutan alkali dan gas hidrogen.',
     ],
     videoUrl: '/videos/t4-b4-kumpulan-1.mp4',
-    videoDuration: '0:51',
+    videoDuration: '0:55',
     relatedSimulationIds: ['kereaktifan-k1-dan-k17'],
     simulatorType: 'periodic',
   },
