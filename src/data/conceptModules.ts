@@ -331,6 +331,25 @@ export const CONCEPT_MODULES: ConceptModule[] = [
     relatedSimulationIds: ['daya-tarikan-zarah'],
     simulatorType: 'bonding',
   },
+  {
+    id: 't4-b5-ikatan-khas',
+    title: 'Ikatan Datif, Ikatan Hidrogen & Ikatan Logam',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 5',
+    chapter: 'Bab 5: Ikatan Kimia',
+    summary:
+      'Kuasai 3 ikatan khas SPM: ikatan datif (H₃O⁺, NH₄⁺), ikatan hidrogen (Hδ⁺···Oδ⁻ dalam air & ais), serta ikatan logam (lautan elektron dinyahsetempatkan).',
+    keyFormula: 'Datif (→)  |  Hidrogen (Hδ⁺···N/O/Fδ⁻)  |  Logam (Ion⁺ + e⁻ bebas)',
+    keyNotes: [
+      'Ikatan datif: satu atom menyumbang kedua-dua elektron yang dikongsi (cth: O → H dalam [H₃O]⁺).',
+      'Ikatan hidrogen menerangkan mengapa ais terapung dan air/etanol mempunyai takat didih tinggi.',
+      'Lautan elektron bebas membolehkan logam mengkonduksikan elektrik dalam keadaan pepejal & leburan.',
+    ],
+    videoUrl: '/videos/t4-b5-ikatan-khas.mp4',
+    videoDuration: '2:28',
+    relatedSimulationIds: ['daya-tarikan-zarah'],
+    simulatorType: 'bonding',
+  },
 
   // Bab 6: Asid, Bes dan Garam
   {
