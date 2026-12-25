@@ -573,6 +573,24 @@ export const CONCEPT_MODULES: ConceptModule[] = [
     relatedSimulationIds: ['kekerasan-aloi-vs-logam-tulen'],
     simulatorType: 'alloy',
   },
+  {
+    id: 't4-b8-seramik-komposit',
+    title: 'Bahan Buatan dalam Industri: Seramik & Bahan Komposit (Bab 8.3 & 8.4)',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 8',
+    chapter: 'Bab 8: Bahan Buatan dalam Industri',
+    summary:
+      'Fahami kekisi ikatan kuat seramik (tradisional vs termaju: Al₂O₃, SiC, ZrO₂) serta konsep bahan matriks + bahan pengukuhan dalam 5 bahan komposit utama SPM.',
+    keyFormula: 'Bahan Komposit = Bahan Matriks (pengikat) + Bahan Pengukuhan',
+    keyNotes: [
+      'Seramik tahan haba, keras, penebat & lengai kimia tetapi rapuh.',
+      '5 contoh komposit SPM: Konkrit bertetulang, Fibreglass, Gentian optik, Kaca fotokromik (AgCl/AgBr) & Superkonduktor (YBCO).',
+    ],
+    videoUrl: '/videos/t4-b8-seramik-komposit.mp4',
+    videoDuration: '2:23',
+    relatedSimulationIds: ['kekerasan-aloi-vs-logam-tulen'],
+    simulatorType: 'alloy',
+  },
 
   // ===================== TINGKATAN 5 (14 TAJUK) =====================
   // Bab 1: Keseimbangan Redoks
