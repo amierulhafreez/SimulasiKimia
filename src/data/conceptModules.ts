@@ -464,6 +464,42 @@ export const CONCEPT_MODULES: ConceptModule[] = [
 
   // Bab 7: Kadar Tindak Balas
   {
+    id: 't4-b7-kadar-tindak-balas',
+    title: 'Penentuan Kadar Tindak Balas (Bab 7.1): Purata & Tangen',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 7',
+    chapter: 'Bab 7: Kadar Tindak Balas',
+    summary:
+      'Kuasai konsep kadar tindak balas, graf bahan vs hasil, unit lazim SPM, pengiraan kadar purata, serta kaedah tangen tepat pada lengkung.',
+    keyFormula: 'Kadar = ΔKuantiti ÷ Masa | Tangen: Kecerunan = Δy ÷ Δx',
+    keyNotes: [
+      'Lengkung menjadi mendatar apabila tindak balas tamat (bahan tindak balas sudah habis).',
+      'Lukis segi tiga tangen yang besar supaya pengiraan kecerunan lebih tepat.',
+    ],
+    videoUrl: '/videos/t4-b7-kadar-tindak-balas.mp4',
+    videoDuration: '2:30',
+    relatedSimulationIds: ['kadar-saiz', 'kadar-suhu'],
+    simulatorType: 'collision',
+  },
+  {
+    id: 't4-b7-suhu-saiz',
+    title: 'Faktor Mempengaruhi Kadar Tindak Balas: Suhu & Saiz Bahan',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 7',
+    chapter: 'Bab 7: Kadar Tindak Balas',
+    summary:
+      'Fahami bagaimana saiz bahan pepejal (CaCO₃) dan suhu (Na₂S₂O₃ + H₂SO₄) meningkatkan frekuensi perlanggaran berkesan serta kadar tindak balas.',
+    keyFormula: 'Saiz ↓ → Luas permukaan ↑ | Suhu ↑ → Tenaga kinetik & 1/masa ↑',
+    keyNotes: [
+      'Jika bilangan mol bahan sama, kedua-dua graf mencapai isi padu gas maksimum yang sama.',
+      'Graf suhu melawan 1/masa (s⁻¹) menghasilkan garis lurus menaik.',
+    ],
+    videoUrl: '/videos/t4-b7-suhu-saiz.mp4',
+    videoDuration: '1:59',
+    relatedSimulationIds: ['kadar-saiz', 'kadar-suhu'],
+    simulatorType: 'collision',
+  },
+  {
     id: 't4-b7-teori-perlanggaran',
     title: 'Teori Perlanggaran & Tenaga Pengaktifan (Eₐ)',
     form: 'Tingkatan 4',
