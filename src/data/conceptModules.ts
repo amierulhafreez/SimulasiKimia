@@ -557,19 +557,19 @@ export const CONCEPT_MODULES: ConceptModule[] = [
   // Bab 8: Bahan Buatan dalam Industri
   {
     id: 't4-b8-aloi-vs-logam-tulen',
-    title: 'Mengapa Aloi Lebih Keras Daripada Logam Tulen',
+    title: 'Bahan Buatan dalam Industri: Aloi & Kaca (Bab 8.1 & 8.2)',
     form: 'Tingkatan 4',
     babCode: 'T4 · Bab 8',
     chapter: 'Bab 8: Bahan Buatan dalam Industri',
     summary:
-      'Lihat kesan kehadiran atom asing bersaiz berbeza dalam aloi yang menghalang lapisan atom daripada menggelongsor apabila dikenakan daya.',
-    keyFormula: 'Aloi = Logam Tulen + Unsur Asing (saiz berbeza → susunan terganggu)',
+      'Kuasai susunan atom logam tulen vs aloi (kesan atom asing menghalang gelinciran), struktur amorfus silika (SiO₂), serta 4 jenis kaca utama SPM.',
+    keyFormula: 'Aloi: atom asing halang gelinciran | Kaca: SiO₂ (+B₂O₃ / +PbO)',
     keyNotes: [
-      'Atom logam tulen sama saiz dan tersusun teratur maka mudah menggelongsor.',
-      'Aloi lebih keras, kuat, dan tahan kakisan berbanding logam tulennya.',
+      'Atom logam tulen sama saiz dan mudah tergelincir; atom asing berlainan saiz menghalang gelinciran.',
+      'Kaca borosilikat (+B₂O₃, Al₂O₃) tahan haba tinggi; kaca plumbum (+PbO) berindeks biasan tinggi & berkilau.',
     ],
-    videoUrl: '',
-    videoDuration: '≤ 90s',
+    videoUrl: '/videos/t4-b8-aloi-kaca.mp4',
+    videoDuration: '2:24',
     relatedSimulationIds: ['kekerasan-aloi-vs-logam-tulen'],
     simulatorType: 'alloy',
   },
