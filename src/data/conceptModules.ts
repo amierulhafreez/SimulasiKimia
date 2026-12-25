@@ -530,9 +530,9 @@ export const CONCEPT_MODULES: ConceptModule[] = [
       'Bukan semua perlanggaran antara zarah bahan tindak balas menghasilkan produk.',
       'Lebih tinggi frekuensi perlanggaran berkesan, lebih tinggi kadar tindak balas.',
     ],
-    videoUrl: '',
-    videoDuration: '≤ 90s',
-    relatedSimulationIds: [],
+    videoUrl: '/videos/t4-b7-teori-perlanggaran.mp4',
+    videoDuration: '2:28',
+    relatedSimulationIds: ['kadar-saiz', 'kadar-suhu', 'kadar-kepekatan', 'kadar-mangkin'],
     simulatorType: 'collision',
   },
   {
