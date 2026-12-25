@@ -500,6 +500,24 @@ export const CONCEPT_MODULES: ConceptModule[] = [
     simulatorType: 'collision',
   },
   {
+    id: 't4-b7-kepekatan-mangkin',
+    title: 'Faktor Mempengaruhi Kadar Tindak Balas: Kepekatan & Mangkin',
+    form: 'Tingkatan 4',
+    babCode: 'T4 · Bab 7',
+    chapter: 'Bab 7: Kadar Tindak Balas',
+    summary:
+      'Kuasai kesan kepekatan larutan (bilangan zarah per unit isi padu) dan mangkin (laluan alternatif bertenaga pengaktifan E\'ₐ lebih rendah) beserta graf profil tenaga.',
+    keyFormula: 'Kepekatan ↑ → Bil. zarah/V ↑ | Mangkin: E\'ₐ < Eₐ (ΔH kekal sama)',
+    keyNotes: [
+      'Kepekatan hanya meningkatkan bilangan zarah per unit isi padu — bukan kelajuan zarah.',
+      'Mangkin tidak berubah secara kimia pada akhir tindak balas dan tidak mengubah ΔH atau kuantiti hasil.',
+    ],
+    videoUrl: '/videos/t4-b7-kepekatan-mangkin.mp4',
+    videoDuration: '2:07',
+    relatedSimulationIds: ['kadar-kepekatan', 'kadar-mangkin'],
+    simulatorType: 'collision',
+  },
+  {
     id: 't4-b7-teori-perlanggaran',
     title: 'Teori Perlanggaran & Tenaga Pengaktifan (Eₐ)',
     form: 'Tingkatan 4',
